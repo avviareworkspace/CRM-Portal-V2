@@ -12,33 +12,33 @@ describe("import column matching", () => {
     expect(normalizeImportHeader("full_name")).toBe("fullname");
     expect(normalizeImportHeader("Mobile No.")).toBe("mobileno");
     expect(normalizeImportHeader("E-Mail")).toBe("email");
-    expect(normalizeImportHeader("Work Exp")).toBe("workexp");
+    expect(normalizeImportHeader("School Name")).toBe("schoolname");
   });
 
-  it("maps human-readable spreadsheet headers to canonical fields", () => {
+  it("maps human-readable spreadsheet headers to canonical Avviare fields", () => {
     const mapping = resolveImportColumnMapping([
       "Full Name",
       "Mobile Number",
       "E-mail Address",
-      "Target Exam",
-      "Work Experience",
-      "College Name",
+      "School Name",
+      "Course Interested",
+      "Graduation Year",
       "Lead Source",
       "Remarks",
     ]);
-    expect(mapping.fullName).toBe("Full Name");
+    expect(mapping.name).toBe("Full Name");
     expect(mapping.phone).toBe("Mobile Number");
     expect(mapping.email).toBe("E-mail Address");
-    expect(mapping.targetExam).toBe("Target Exam");
-    expect(mapping.workExperience).toBe("Work Experience");
-    expect(mapping.college).toBe("College Name");
+    expect(mapping.school_name).toBe("School Name");
+    expect(mapping.course_interested).toBe("Course Interested");
+    expect(mapping.graduation_year).toBe("Graduation Year");
     expect(mapping.source).toBe("Lead Source");
     expect(mapping.notes).toBe("Remarks");
   });
 
   it("accepts close spellings without stealing another field's column", () => {
     const mapping = resolveImportColumnMapping(["Ful Name", "Phon", "City"]);
-    expect(mapping.fullName).toBe("Ful Name");
+    expect(mapping.name).toBe("Ful Name");
     expect(mapping.phone).toBe("Phon");
     expect(mapping.city).toBe("City");
   });
@@ -49,9 +49,8 @@ describe("import column matching", () => {
         "Student Name": "Neha Kapoor",
         "Mobile No": "9876501234",
         "Email Id": "neha@example.com",
-        "Entrance Exam": "CAT 2026",
-        "Work Exp": "2 years",
         "College Name": "SRCC",
+        "Interested Course": "MBA",
         Remarks: "Call after 6pm",
       }),
       2,
@@ -63,9 +62,8 @@ describe("import column matching", () => {
         "Student Name": "Neha Kapoor",
         "Mobile No": "9876501234",
         "Email Id": "neha@example.com",
-        "Entrance Exam": "CAT 2026",
-        "Work Exp": "2 years",
         "College Name": "SRCC",
+        "Interested Course": "MBA",
         Remarks: "Call after 6pm",
       },
       2,
@@ -76,15 +74,14 @@ describe("import column matching", () => {
     expect(lead.phone).toBe("9876501234");
     expect(lead.email).toBe("neha@example.com");
     expect(lead.school_name).toBe("SRCC");
+    expect(lead.course_interested).toBe("MBA");
     expect(String(lead.notes)).toContain("Call after 6pm");
-    expect(String(lead.notes)).toContain("Target exam: CAT 2026");
-    expect(String(lead.notes)).toContain("Work experience: 2 years");
     expect(again.phone).toBe(lead.phone);
   });
 
   it("does not invent a mapping for unrelated headers", () => {
     const mapping = resolveImportColumnMapping(["Priority", "Status Color", "Internal Code"]);
-    expect(mapping.fullName).toBeUndefined();
+    expect(mapping.name).toBeUndefined();
     expect(mapping.phone).toBeUndefined();
     expect(mapping.email).toBeUndefined();
   });

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: {
-    default: "Bschool Bridge",
-    template: "%s | Bschool Bridge",
+    default: "Avviare CRM",
+    template: "%s | Avviare CRM",
   },
   icons: { icon: "/favicon.svg" },
 };

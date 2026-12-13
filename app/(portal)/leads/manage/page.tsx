@@ -27,7 +27,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
   const where = await manageLeadsWhere(search);
   const canDelete = adminCan(user.admin_profile, "delete");
 
-  const [leads, totalInSystem, unassignedCount, counsellors, sources, statusChoices, allStatuses] = await Promise.all([
+  const [leads, totalInSystem, unassignedCount, counsellors, sources, associates, statusChoices, allStatuses] = await Promise.all([
     paginate(
       search.page,
       50,
@@ -38,6 +38,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
     prisma.lead.count({ where: { assigned_counsellor_id: null } }),
     prisma.counsellor.findMany({ where: { is_active: true }, include: { admin: true }, orderBy: { admin: { first_name: "asc" } } }),
     prisma.leadSource.findMany({ where: { is_active: true }, orderBy: { name: "asc" } }),
+    prisma.admissionAssociate.findMany({ orderBy: { name: "asc" } }),
     activeLeadStatusChoices(),
     allLeadStatusChoices(),
   ]);
@@ -145,7 +146,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                       className="form-control"
                       id="search"
                       name="search"
-                      placeholder="Name (first, last, or full), phone, email…"
+                      placeholder="Name (first, last, or full), phone, email, school…"
                       defaultValue={filters.search ?? ""}
                     />
                     <small className="form-text text-muted">Searches the full lead list. Press Enter or click Filter.</small>
@@ -196,6 +197,27 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                     </select>
                   </div>
                 </div>
+                <div className="col-md-2">
+                  <div className="form-group">
+                    <label htmlFor="applied_via">Applied Via</label>
+                    <select className="form-control" id="applied_via" name="applied_via" defaultValue={filters.applied_via ?? ""}>
+                      <option value="">All</option>
+                      <option value="DIRECT">Direct</option>
+                      <option value="ASSOCIATE">Associate</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="col-md-2">
+                  <div className="form-group">
+                    <label htmlFor="associate">Associate</label>
+                    <select className="form-control" id="associate" name="associate" defaultValue={filters.associate ?? ""}>
+                      <option value="">All Associates</option>
+                      {associates.map((a) => (
+                        <option key={a.id} value={String(a.id)}>{a.name} ({a.associate_code})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <div className="col-md-1">
                   <div className="form-group">
                     <label>&nbsp;</label>
@@ -212,6 +234,8 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                     {filters.priority ? <span className="badge badge-info mr-1">Priority: {priorityDisplay}</span> : null}
                     {filters.counsellor ? <span className="badge badge-info mr-1">Counsellor: {selectedCounsellorName}</span> : null}
                     {filters.source ? <span className="badge badge-info mr-1">Source: {selectedSourceName}</span> : null}
+                    {filters.applied_via ? <span className="badge badge-info mr-1">Applied Via: {filters.applied_via}</span> : null}
+                    {filters.associate ? <span className="badge badge-info mr-1">Associate: {associates.find((a) => String(a.id) === filters.associate)?.name ?? filters.associate}</span> : null}
                   </span>
                 </div>
               ) : null}
@@ -230,6 +254,8 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                   <input type="hidden" name="priority" value={filters.priority ?? ""} />
                   <input type="hidden" name="counsellor" value={filters.counsellor ?? ""} />
                   <input type="hidden" name="source" value={filters.source ?? ""} />
+                  <input type="hidden" name="applied_via" value={filters.applied_via ?? ""} />
+                  <input type="hidden" name="associate" value={filters.associate ?? ""} />
                   <ConfirmButton className="btn btn-sm btn-warning" confirm={`Transfer all ${filteredCount} lead(s) matching your current filters?`}>
                     Transfer all {filteredCount} matching
                   </ConfirmButton>
@@ -242,25 +268,23 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
             <form action={bulkDeleteLeads} className="mt-3">
               <input type="hidden" name="transfer_scope" value="selected" />
               <div className="table-responsive">
-                <table className="table table-bordered table-striped">
+                <table className="table table-bordered table-striped crm-leads-table">
                   <thead>
                     <tr>
-                      <th><SelectAll /></th>
-                      <th>#</th>
-                      <th>Name</th>
-                      <th>Phone</th>
-                      <th>Course Interested In</th>
-                      <th>Source</th>
-                      <th>Status</th>
-                      <th>Priority</th>
+                      <th style={{ width: "28px" }}><SelectAll /></th>
+                      <th style={{ width: "42px" }}>#</th>
+                      <th>Lead</th>
+                      <th>Course &amp; School</th>
+                      <th>Source &amp; Via</th>
+                      <th>Status &amp; Priority</th>
                       <th>Counsellor</th>
-                      <th>Actions</th>
+                      <th style={{ width: "92px" }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {leads.length === 0 ? (
                       <tr>
-                        <td colSpan={10}><Empty text="No leads found." /></td>
+                        <td colSpan={8}><Empty text="No leads found." /></td>
                       </tr>
                     ) : (
                       leads.map((lead, index) => (
@@ -269,14 +293,39 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                             <input type="checkbox" className="lead-checkbox" name="lead_ids" value={lead.id} />
                           </td>
                           <td>{rowNumber(filteredCount, leads.start_index, index)}</td>
-                          <td>{lead.first_name} {lead.last_name}</td>
                           <td>
-                            {lead.phone ? <a href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-muted">Not provided</span>}
+                            <div className="font-weight-semibold">{lead.first_name} {lead.last_name}</div>
+                            <div className="small mt-1">
+                              {lead.phone ? <a href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-muted">Not provided</span>}
+                            </div>
                           </td>
-                          <td>{lead.course_interested || "-"}</td>
-                          <td>{lead.source.name}</td>
-                          <td><StatusBadge code={lead.status} /></td>
-                          <td><PriorityBadge code={lead.priority} /></td>
+                          <td>
+                            <div>{lead.course_interested || "-"}</div>
+                            <div className="small text-muted mt-1">{lead.school_name || "-"}</div>
+                          </td>
+                          <td>
+                            <div>{lead.source.name}</div>
+                            <div className="mt-1">
+                              {lead.admission_associate ? (
+                                <span className="badge badge-info" title={lead.admission_associate.associate_code}>
+                                  {lead.admission_associate.name}
+                                </span>
+                              ) : lead.applied_via === "ASSOCIATE" ? (
+                                <span className="badge badge-info">Associate</span>
+                              ) : (
+                                <span className="badge badge-light border">Direct</span>
+                              )}
+                              {lead.payment_status ? (
+                                <span className={`badge ml-1 badge-${lead.payment_status === "PAID" ? "success" : "warning"}`}>
+                                  {lead.payment_status}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td>
+                            <div><StatusBadge code={lead.status} /></div>
+                            <div className="mt-1"><PriorityBadge code={lead.priority} /></div>
+                          </td>
                           <td>
                             {lead.assigned_counsellor ? fullName(lead.assigned_counsellor.admin) : <span className="text-muted">Not assigned</span>}
                           </td>
@@ -296,11 +345,11 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                                   formAction={deleteListedLead}
                                   name="lead_id"
                                   value={String(lead.id)}
-                                  className="btn-table-action btn-outline-danger"
+                                  className="btn btn-table-action btn-outline-danger"
                                   confirm="Are you sure you want to delete this lead?"
                                   title="Delete Lead"
                                 >
-                                  <i className="fas fa-trash" />
+                                  <i className="fas fa-trash" /> Delete
                                 </ConfirmButton>
                               ) : null}
                             </div>

@@ -75,11 +75,11 @@ export default async function PasswordResetConfirmPage({
             {/* Logo */}
             <div className="login-brand-header">
               <img
-                src="/static/assests/bschool-bridge-logo-trimmed.png"
-                alt="Bschool Bridge"
+                src="/static/assests/AEHlogofull.png"
+                alt="Avviare Educational Hub"
                 className="login-brand-logo-img"
                 width={210}
-                height={90}
+                height={77}
               />
             </div>
 
@@ -88,7 +88,7 @@ export default async function PasswordResetConfirmPage({
               Set a new <span className="text-highlight-gold">password</span>
             </div>
             <p className="login-welcome-desc">
-              Choose a strong password with at least 8 characters to secure your Bschool Bridge account.
+              Choose a strong password with at least 8 characters to secure your Avviare CRM account.
             </p>
 
             {/* Flash Error Banner */}

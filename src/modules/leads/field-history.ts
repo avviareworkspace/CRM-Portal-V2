@@ -2,7 +2,6 @@ import { prisma, type Db } from "../../lib/prisma";
 import { formatHumanDateTime, formatDjango } from "../../lib/time";
 import { fullName, presentActivity } from "../presenters";
 import { ensureProfileEditActivityType } from "../reference/reference.service";
-import { parseLeadNoteMeta } from "./lead.forms";
 
 type LeadLike = Record<string, unknown> & {
   id: number;
@@ -23,8 +22,8 @@ const TRACKED_FIELDS: Array<{ key: string; label: string }> = [
   { key: "alternate_phone", label: "Alternate phone" },
   { key: "whatsapp_phone", label: "WhatsApp" },
   { key: "preferred_language", label: "Preferred language" },
-  { key: "school_name", label: "College / school" },
-  { key: "course_interested", label: "Course / exam" },
+  { key: "school_name", label: "School name" },
+  { key: "course_interested", label: "Course interested" },
   { key: "city", label: "City" },
   { key: "address", label: "Address" },
   { key: "state", label: "State" },
@@ -50,10 +49,6 @@ function displayValue(key: string, value: unknown): string {
   if (value instanceof Date) return formatDjango(value, "M d, Y H:i") || value.toISOString();
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     const text = String(value).trim();
-    if (key === "notes") {
-      const freeform = parseLeadNoteMeta(text).freeform.trim();
-      return freeform || "—";
-    }
     return text || "—";
   }
   return String(value);

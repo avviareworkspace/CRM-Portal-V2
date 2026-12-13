@@ -31,8 +31,10 @@ function AdminMenu({ active, shell }: { active: string; shell: ShellState }) {
       <Item href={reverse("admin_home")} icon="fas fa-tachometer-alt" label="Overview" active={active === "admin_dashboard"} />
       <li className="nav-header">LEADS</li>
       <Item href={reverse("manage_leads")} icon="fas fa-users" label="Leads" active={active === "admin_leads"} />
+      <Item href={reverse("manage_admitted_students")} icon="fas fa-user-graduate" label="After Admission" active={active === "admin_after_admission"} />
       <li className="nav-header">TEAM</li>
       <Item href={reverse("manage_counsellors")} icon="fas fa-user-tie" label="Counsellors" active={active === "admin_counsellors"} />
+      <Item href={reverse("manage_admission_associates")} icon="fas fa-handshake" label="Admission Associates" active={active === "admin_associates"} />
       <Item href={reverse("manage_daily_targets")} icon="fas fa-bullseye" label="Daily Targets" active={active === "admin_daily_targets"} />
       {shell.isSuperadmin || shell.permPerformance ? <li className="nav-header">REPORTS</li> : null}
       {shell.isSuperadmin ? (
@@ -139,7 +141,7 @@ export async function Shell({ user, children }: { user: AuthUser; children: Reac
       </nav>
       <aside className="main-sidebar sidebar-dark-primary elevation-4">
         <a href={home} className="brand-link">
-          <span className="brand-text">Bschool Bridge</span>
+          <span className="brand-text">Avviare CRM</span>
         </a>
         <div className="sidebar">
           <nav className="mt-2">
@@ -155,7 +157,7 @@ export async function Shell({ user, children }: { user: AuthUser; children: Reac
         {children}
       </div>
       <footer className="main-footer">
-        <strong>Bschool Bridge</strong>
+        <strong>Avviare CRM</strong>
       </footer>
     </div>
   );

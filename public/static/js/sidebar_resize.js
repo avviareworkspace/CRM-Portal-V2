@@ -115,4 +115,27 @@
     observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', updateHandleVisibility);
     updateHandleVisibility();
+
+    var SCROLL_KEY = 'crm-sidebar-scroll';
+    var scrollEl = sidebar.querySelector('.sidebar');
+    if (scrollEl) {
+        try {
+            var savedScroll = parseInt(sessionStorage.getItem(SCROLL_KEY) || '', 10);
+            if (!isNaN(savedScroll) && savedScroll >= 0) {
+                scrollEl.scrollTop = savedScroll;
+            }
+        } catch (err) {
+            /* ignore storage errors */
+        }
+        var saveScroll = function () {
+            try {
+                sessionStorage.setItem(SCROLL_KEY, String(scrollEl.scrollTop));
+            } catch (err) {
+                /* ignore storage errors */
+            }
+        };
+        scrollEl.addEventListener('scroll', saveScroll, { passive: true });
+        scrollEl.addEventListener('click', saveScroll, true);
+        window.addEventListener('beforeunload', saveScroll);
+    }
 })();

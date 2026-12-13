@@ -73,16 +73,16 @@ export default async function ImportLeadsPage() {
         <div className="container-fluid">
           <Card title="Import Leads from Excel/CSV">
             <div className="alert alert-info">
-              <strong>Instructions:</strong> Upload an Excel (.xlsx) or CSV file. Column names do not need to match the template exactly — similar labels are mapped automatically (for example <em>Full Name</em>, <em>Mobile No.</em>, <em>Work Exp</em>).
+              <strong>Instructions:</strong> Upload an Excel (.xlsx) or CSV file. Column names do not need to match the template exactly — similar labels are mapped automatically (for example <em>Full Name</em>, <em>Mobile No.</em>, <em>School Name</em>).
               <ul className="mb-0 mt-2">
-                <li><strong>Required:</strong> a name column (fullName / Full Name / name) and a phone column (phone / Mobile Number)</li>
+                <li><strong>Required:</strong> name, phone</li>
                 <li>
-                  <strong>Optional:</strong> email, target exam, percentile, city, work experience, academic background,
-                  budget, specialization, college, notes, source
+                  <strong>Optional:</strong> email, alternate_phone, address, School Name, course_interested, graduation_status
+                  (YES/NO), graduation_course, graduation_year, graduation_college, industry, city, notes
                 </li>
                 <li>
-                  <strong>Mapping:</strong> college → school name, specialization + target exam → course interested.
-                  Extra website fields are stored in notes. Download the sample template for the preferred names.
+                  <strong>Note:</strong> If graduation_status is &quot;NO&quot;, graduation_course and graduation_college will be set to
+                  &quot;Not Applicable&quot;. Download the sample template for the preferred column names.
                 </li>
               </ul>
             </div>

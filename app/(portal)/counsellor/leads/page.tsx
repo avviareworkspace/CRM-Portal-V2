@@ -218,11 +218,11 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
             <Pager page={leads} path={reverse("my_leads")} query={pagerQuery} />
             {rows.length === 0 ? <Empty text="No leads match." /> : (
               <div className="table-responsive">
-                <table className="table table-bordered table-striped">
+                <table className="table table-bordered table-striped crm-leads-table">
                   <thead>
                     <tr>
-                      <th>#</th><th>Name</th><th>Course / Exam</th><th>Email</th><th>Phone</th><th>Source</th>
-                      <th>Status</th><th>Priority</th><th>Recent Activity</th><th></th>
+                      <th>#</th><th>Name</th><th>School</th><th>Email</th><th>Phone</th><th>Source</th>
+                      <th>Status</th><th>Priority</th><th>Recent Activity</th><th style={{ width: "96px" }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -230,7 +230,7 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                       <tr key={lead.id}>
                         <td>{leads.start_index + index}</td>
                         <td>{lead.first_name} {lead.last_name}</td>
-                        <td>{lead.course_interested || "—"}</td>
+                        <td>{lead.school_name || "—"}</td>
                         <td>{lead.email}</td>
                         <td>
                           {lead.phone ? (
@@ -241,9 +241,21 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                         <td><StatusBadge code={lead.status} /></td>
                         <td><PriorityBadge code={lead.priority} /></td>
                         <td>{recent ? recent.subject.slice(0, 70) : "—"}</td>
-                        <td>
-                          <Link className="btn btn-sm btn-info mr-1" href={reverse("lead_detail", lead.id)}>View</Link>
-                          <Link className="btn btn-sm btn-success" href={`${reverse("add_lead_activity", lead.id)}${queryWithoutPage ? `?${queryWithoutPage}` : ""}`}>Activity</Link>
+                        <td className="text-nowrap">
+                          <div className="table-actions-group">
+                            <Link className="btn-table-action btn-outline-primary" href={reverse("lead_detail", lead.id)}>
+                              <i className="fas fa-eye" /> View
+                            </Link>
+                            <Link className="btn-table-action btn-outline-secondary" href={reverse("edit_my_lead", lead.id)}>
+                              <i className="fas fa-pen" /> Edit
+                            </Link>
+                            <Link
+                              className="btn-table-action btn-outline-success"
+                              href={`${reverse("add_lead_activity", lead.id)}${queryWithoutPage ? `?${queryWithoutPage}` : ""}`}
+                            >
+                              <i className="fas fa-plus" /> Activity
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     ))}

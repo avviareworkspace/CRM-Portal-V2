@@ -15,6 +15,7 @@ const SECTIONS: Record<string, string[]> = {
     "import_won_leads_to_admission", "import_admitted_students_excel", "download_admitted_import_template",
   ],
   admin_counsellors: ["manage_counsellors", "add_counsellor", "edit_counsellor", "delete_counsellor", "counsellor_detail", "unfreeze_counsellor_activity_add"],
+  admin_associates: ["manage_admission_associates"],
   admin_admins: ["manage_admins", "add_admin", "edit_admin", "delete_admin"],
   admin_lead_sources: ["manage_lead_sources", "add_lead_source", "edit_lead_source", "delete_lead_source", "lead_source_detail"],
   admin_lead_statuses: ["manage_lead_statuses", "add_lead_status", "edit_lead_status", "delete_lead_status"],

@@ -1,21 +1,3 @@
--- Combined CRM schema for Hostinger phpMyAdmin import
--- Import into database: u654692363_CRMBschool (or your CRM DB name)
-SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS=0;
-
-CREATE TABLE IF NOT EXISTS `_prisma_migrations` (
-  `id` VARCHAR(36) NOT NULL,
-  `checksum` VARCHAR(64) NOT NULL,
-  `finished_at` DATETIME(3) NULL,
-  `migration_name` VARCHAR(255) NOT NULL,
-  `logs` TEXT NULL,
-  `rolled_back_at` DATETIME(3) NULL,
-  `started_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  `applied_steps_count` INTEGER UNSIGNED NOT NULL DEFAULT 0,
-  PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
--- ========== 20261025221211_init ==========
 -- CreateTable
 CREATE TABLE `users` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
@@ -152,6 +134,9 @@ CREATE TABLE `leads` (
     `postal_code` VARCHAR(30) NOT NULL DEFAULT '',
     `website` VARCHAR(200) NOT NULL DEFAULT '',
     `linkedin` VARCHAR(200) NOT NULL DEFAULT '',
+    `whatsapp_phone` VARCHAR(20) NULL,
+    `preferred_language` VARCHAR(50) NULL,
+    `source_campaign` VARCHAR(150) NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL,
     `last_contact_date` DATETIME(3) NULL,
@@ -161,8 +146,16 @@ CREATE TABLE `leads` (
     `enrichment_notes` TEXT NOT NULL,
     `routed_to` VARCHAR(100) NOT NULL DEFAULT '',
     `routing_reason` TEXT NOT NULL,
+    `application_id` VARCHAR(64) NULL,
+    `application_number` VARCHAR(32) NOT NULL DEFAULT '',
+    `applied_via` VARCHAR(20) NOT NULL DEFAULT 'DIRECT',
+    `admission_associate_id` INTEGER NULL,
+    `payment_status` VARCHAR(30) NOT NULL DEFAULT '',
+    `payment_reference` VARCHAR(64) NOT NULL DEFAULT '',
+    `paid_at` DATETIME(3) NULL,
 
     UNIQUE INDEX `leads_lead_id_key`(`lead_id`),
+    UNIQUE INDEX `leads_application_id_key`(`application_id`),
     INDEX `leads_status_idx`(`status`),
     INDEX `leads_priority_idx`(`priority`),
     INDEX `leads_phone_idx`(`phone`),
@@ -173,6 +166,29 @@ CREATE TABLE `leads` (
     INDEX `leads_assigned_counsellor_id_status_idx`(`assigned_counsellor_id`, `status`),
     INDEX `leads_assigned_counsellor_id_last_contact_date_created_at_idx`(`assigned_counsellor_id`, `last_contact_date`, `created_at`),
     INDEX `leads_source_id_status_idx`(`source_id`, `status`),
+    INDEX `leads_admission_associate_id_idx`(`admission_associate_id`),
+    INDEX `leads_applied_via_idx`(`applied_via`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `admission_associates` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `associate_code` VARCHAR(32) NOT NULL,
+    `name` VARCHAR(200) NOT NULL,
+    `phone` VARCHAR(15) NOT NULL DEFAULT '',
+    `email` VARCHAR(254) NOT NULL DEFAULT '',
+    `organization` VARCHAR(150) NOT NULL DEFAULT '',
+    `city` VARCHAR(100) NOT NULL DEFAULT '',
+    `discount_code` VARCHAR(32) NOT NULL DEFAULT '',
+    `is_active` BOOLEAN NOT NULL DEFAULT true,
+    `notes` TEXT NOT NULL DEFAULT '',
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    UNIQUE INDEX `admission_associates_associate_code_key`(`associate_code`),
+    INDEX `admission_associates_is_active_idx`(`is_active`),
+    INDEX `admission_associates_phone_idx`(`phone`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -424,6 +440,7 @@ CREATE TABLE `daily_targets` (
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
     INDEX `daily_targets_target_date_idx`(`target_date`),
+    UNIQUE INDEX `daily_targets_target_date_key`(`target_date`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -503,6 +520,186 @@ CREATE TABLE `social_chat_messages` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
+CREATE TABLE `lead_academic_profiles` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `lead_id` INTEGER NOT NULL,
+    `highest_qualification` VARCHAR(150) NULL,
+    `grading_system` VARCHAR(20) NULL,
+    `graduation_percentage` DECIMAL(5, 2) NULL,
+    `graduation_cgpa` DECIMAL(4, 2) NULL,
+    `cgpa_scale` DECIMAL(3, 1) NULL,
+    `class10_percentage` DECIMAL(5, 2) NULL,
+    `class12_percentage` DECIMAL(5, 2) NULL,
+    `academic_gap_months` INTEGER NULL,
+    `work_experience_months` INTEGER NULL,
+    `employment_status` VARCHAR(40) NULL,
+    `professional_background` TEXT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    UNIQUE INDEX `lead_academic_profiles_lead_id_key`(`lead_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `entrance_exams` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(30) NOT NULL,
+    `name` VARCHAR(100) NOT NULL,
+    `score_kind` VARCHAR(20) NOT NULL DEFAULT 'MIXED',
+    `is_active` BOOLEAN NOT NULL DEFAULT true,
+    `sort_order` INTEGER NOT NULL DEFAULT 0,
+
+    UNIQUE INDEX `entrance_exams_code_key`(`code`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `lead_exam_attempts` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `lead_id` INTEGER NOT NULL,
+    `exam_id` INTEGER NOT NULL,
+    `exam_year` INTEGER NULL,
+    `admission_cycle` VARCHAR(20) NULL,
+    `attempt_number` INTEGER NULL,
+    `raw_score` DECIMAL(8, 2) NULL,
+    `scaled_score` DECIMAL(8, 2) NULL,
+    `percentile` DECIMAL(5, 2) NULL,
+    `registration_status` VARCHAR(40) NULL,
+    `result_status` VARCHAR(40) NULL,
+    `result_date` DATE NULL,
+    `verified` BOOLEAN NOT NULL DEFAULT false,
+    `verification_notes` TEXT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    INDEX `lead_exam_attempts_lead_id_exam_id_idx`(`lead_id`, `exam_id`),
+    INDEX `lead_exam_attempts_exam_id_idx`(`exam_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `lead_preferences` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `lead_id` INTEGER NOT NULL,
+    `program_type` VARCHAR(20) NULL,
+    `fee_min` DECIMAL(12, 2) NULL,
+    `fee_max` DECIMAL(12, 2) NULL,
+    `budget_flexibility` VARCHAR(40) NULL,
+    `willing_to_relocate` VARCHAR(20) NULL,
+    `hostel_preference` VARCHAR(20) NULL,
+    `intake_year` INTEGER NULL,
+    `notes` TEXT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    UNIQUE INDEX `lead_preferences_lead_id_key`(`lead_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `lead_preference_locations` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `preference_id` INTEGER NOT NULL,
+    `location` VARCHAR(100) NOT NULL,
+
+    INDEX `lead_preference_locations_preference_id_idx`(`preference_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `lead_preference_specializations` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `preference_id` INTEGER NOT NULL,
+    `name` VARCHAR(100) NOT NULL,
+
+    INDEX `lead_preference_specializations_preference_id_idx`(`preference_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `lead_preference_categories` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `preference_id` INTEGER NOT NULL,
+    `category` VARCHAR(100) NOT NULL,
+
+    INDEX `lead_preference_categories_preference_id_idx`(`preference_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `lead_counselling` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `lead_id` INTEGER NOT NULL,
+    `requirement` TEXT NULL,
+    `main_objective` TEXT NULL,
+    `budget_concerns` TEXT NULL,
+    `location_constraints` TEXT NULL,
+    `academic_concerns` TEXT NULL,
+    `exam_concerns` TEXT NULL,
+    `guardian_involvement` VARCHAR(20) NULL,
+    `last_summary` TEXT NULL,
+    `next_recommended_action` VARCHAR(200) NULL,
+    `counsellor_remarks` TEXT NULL,
+    `status_reason` TEXT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    UNIQUE INDEX `lead_counselling_lead_id_key`(`lead_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `college_shortlist_entries` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `lead_id` INTEGER NOT NULL,
+    `college_name` VARCHAR(200) NOT NULL,
+    `program_name` VARCHAR(200) NULL,
+    `location` VARCHAR(150) NULL,
+    `admission_cycle` VARCHAR(20) NULL,
+    `accepted_exams` VARCHAR(300) NULL,
+    `eligibility_notes` TEXT NULL,
+    `fee_min` DECIMAL(12, 2) NULL,
+    `fee_max` DECIMAL(12, 2) NULL,
+    `preference_note` VARCHAR(200) NULL,
+    `status` VARCHAR(30) NOT NULL DEFAULT 'CONSIDERING',
+    `application_deadline` DATE NULL,
+    `verification_status` VARCHAR(20) NOT NULL DEFAULT 'UNVERIFIED',
+    `last_verified_at` DATETIME(3) NULL,
+    `notes` TEXT NULL,
+    `created_by_id` INTEGER NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    INDEX `college_shortlist_entries_lead_id_status_idx`(`lead_id`, `status`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `mba_applications` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `lead_id` INTEGER NOT NULL,
+    `shortlist_entry_id` INTEGER NULL,
+    `college_name` VARCHAR(200) NOT NULL,
+    `program_name` VARCHAR(200) NULL,
+    `admission_cycle` VARCHAR(20) NULL,
+    `status` VARCHAR(30) NOT NULL DEFAULT 'NOT_STARTED',
+    `application_reference` VARCHAR(80) NULL,
+    `submitted_at` DATETIME(3) NULL,
+    `deadline` DATE NULL,
+    `outstanding_requirements` TEXT NULL,
+    `offer_status` VARCHAR(30) NULL,
+    `next_action` VARCHAR(200) NULL,
+    `notes` TEXT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL,
+
+    INDEX `mba_applications_lead_id_status_idx`(`lead_id`, `status`),
+    INDEX `mba_applications_shortlist_entry_id_idx`(`shortlist_entry_id`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
 CREATE TABLE `sessions` (
     `sid` VARCHAR(128) NOT NULL,
     `data` MEDIUMTEXT NOT NULL,
@@ -532,6 +729,9 @@ ALTER TABLE `leads` ADD CONSTRAINT `leads_assigned_counsellor_id_fkey` FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE `leads` ADD CONSTRAINT `leads_previous_counsellor_id_fkey` FOREIGN KEY (`previous_counsellor_id`) REFERENCES `counsellors`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `leads` ADD CONSTRAINT `leads_admission_associate_id_fkey` FOREIGN KEY (`admission_associate_id`) REFERENCES `admission_associates`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `lead_alternate_phones` ADD CONSTRAINT `lead_alternate_phones_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
@@ -626,269 +826,39 @@ ALTER TABLE `social_chat_threads` ADD CONSTRAINT `social_chat_threads_lead_id_fk
 -- AddForeignKey
 ALTER TABLE `social_chat_messages` ADD CONSTRAINT `social_chat_messages_thread_id_fkey` FOREIGN KEY (`thread_id`) REFERENCES `social_chat_threads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
-INSERT INTO `_prisma_migrations` (`id`, `checksum`, `finished_at`, `migration_name`, `logs`, `rolled_back_at`, `started_at`, `applied_steps_count`)
-SELECT '6c340b60-c5b4-45b9-8b50-674ad4a608a8', '0930b90370451eded3767030ca11b671f588d4e8b68aca44dd5c2c7127a84222', CURRENT_TIMESTAMP(3), '20261025221211_init', NULL, NULL, CURRENT_TIMESTAMP(3), 1
-FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `_prisma_migrations` WHERE `migration_name` = '20261025221211_init');
-
--- ========== 20261029035800_daily_target_date_unique ==========
--- One daily target per calendar date.
--- This adds an index only. It does not update or delete existing rows.
--- If any date already has more than one row, this statement fails and the table is unchanged.
-CREATE UNIQUE INDEX `daily_targets_target_date_key` ON `daily_targets`(`target_date`);
-
-INSERT INTO `_prisma_migrations` (`id`, `checksum`, `finished_at`, `migration_name`, `logs`, `rolled_back_at`, `started_at`, `applied_steps_count`)
-SELECT '4a07e2b2-3402-4392-b5de-ad7bb8fe6ce8', 'c0c46cc827292be39a062944d82407f0e0849de73913ed0495f801a7782cfc8c', CURRENT_TIMESTAMP(3), '20261029035800_daily_target_date_unique', NULL, NULL, CURRENT_TIMESTAMP(3), 1
-FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `_prisma_migrations` WHERE `migration_name` = '20261029035800_daily_target_date_unique');
-
--- ========== 20261029110000_bschool_admissions_profile ==========
--- Adds MBA counselling tables and nullable lead columns.
--- Does not update or delete existing rows. Existing status codes stay.
-
-ALTER TABLE `leads` ADD COLUMN `whatsapp_phone` VARCHAR(20) NULL;
-ALTER TABLE `leads` ADD COLUMN `preferred_language` VARCHAR(50) NULL;
-ALTER TABLE `leads` ADD COLUMN `source_campaign` VARCHAR(150) NULL;
-
-CREATE TABLE `lead_academic_profiles` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `lead_id` INTEGER NOT NULL,
-    `highest_qualification` VARCHAR(150) NULL,
-    `grading_system` VARCHAR(20) NULL,
-    `graduation_percentage` DECIMAL(5, 2) NULL,
-    `graduation_cgpa` DECIMAL(4, 2) NULL,
-    `cgpa_scale` DECIMAL(3, 1) NULL,
-    `class10_percentage` DECIMAL(5, 2) NULL,
-    `class12_percentage` DECIMAL(5, 2) NULL,
-    `academic_gap_months` INTEGER NULL,
-    `work_experience_months` INTEGER NULL,
-    `employment_status` VARCHAR(40) NULL,
-    `professional_background` TEXT NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL,
-
-    UNIQUE INDEX `lead_academic_profiles_lead_id_key`(`lead_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `entrance_exams` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `code` VARCHAR(30) NOT NULL,
-    `name` VARCHAR(100) NOT NULL,
-    `score_kind` VARCHAR(20) NOT NULL DEFAULT 'MIXED',
-    `is_active` BOOLEAN NOT NULL DEFAULT true,
-    `sort_order` INTEGER NOT NULL DEFAULT 0,
-
-    UNIQUE INDEX `entrance_exams_code_key`(`code`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `lead_exam_attempts` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `lead_id` INTEGER NOT NULL,
-    `exam_id` INTEGER NOT NULL,
-    `exam_year` INTEGER NULL,
-    `admission_cycle` VARCHAR(20) NULL,
-    `attempt_number` INTEGER NULL,
-    `raw_score` DECIMAL(8, 2) NULL,
-    `scaled_score` DECIMAL(8, 2) NULL,
-    `percentile` DECIMAL(5, 2) NULL,
-    `registration_status` VARCHAR(40) NULL,
-    `result_status` VARCHAR(40) NULL,
-    `result_date` DATE NULL,
-    `verified` BOOLEAN NOT NULL DEFAULT false,
-    `verification_notes` TEXT NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL,
-
-    INDEX `lead_exam_attempts_lead_id_exam_id_idx`(`lead_id`, `exam_id`),
-    INDEX `lead_exam_attempts_exam_id_idx`(`exam_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `lead_preferences` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `lead_id` INTEGER NOT NULL,
-    `program_type` VARCHAR(20) NULL,
-    `fee_min` DECIMAL(12, 2) NULL,
-    `fee_max` DECIMAL(12, 2) NULL,
-    `budget_flexibility` VARCHAR(40) NULL,
-    `willing_to_relocate` VARCHAR(20) NULL,
-    `hostel_preference` VARCHAR(20) NULL,
-    `intake_year` INTEGER NULL,
-    `notes` TEXT NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL,
-
-    UNIQUE INDEX `lead_preferences_lead_id_key`(`lead_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `lead_preference_locations` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `preference_id` INTEGER NOT NULL,
-    `location` VARCHAR(100) NOT NULL,
-
-    INDEX `lead_preference_locations_preference_id_idx`(`preference_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `lead_preference_specializations` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `preference_id` INTEGER NOT NULL,
-    `name` VARCHAR(100) NOT NULL,
-
-    INDEX `lead_preference_specializations_preference_id_idx`(`preference_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `lead_preference_categories` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `preference_id` INTEGER NOT NULL,
-    `category` VARCHAR(100) NOT NULL,
-
-    INDEX `lead_preference_categories_preference_id_idx`(`preference_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `lead_counselling` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `lead_id` INTEGER NOT NULL,
-    `requirement` TEXT NULL,
-    `main_objective` TEXT NULL,
-    `budget_concerns` TEXT NULL,
-    `location_constraints` TEXT NULL,
-    `academic_concerns` TEXT NULL,
-    `exam_concerns` TEXT NULL,
-    `guardian_involvement` VARCHAR(20) NULL,
-    `last_summary` TEXT NULL,
-    `next_recommended_action` VARCHAR(200) NULL,
-    `counsellor_remarks` TEXT NULL,
-    `status_reason` TEXT NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL,
-
-    UNIQUE INDEX `lead_counselling_lead_id_key`(`lead_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `college_shortlist_entries` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `lead_id` INTEGER NOT NULL,
-    `college_name` VARCHAR(200) NOT NULL,
-    `program_name` VARCHAR(200) NULL,
-    `location` VARCHAR(150) NULL,
-    `admission_cycle` VARCHAR(20) NULL,
-    `accepted_exams` VARCHAR(300) NULL,
-    `eligibility_notes` TEXT NULL,
-    `fee_min` DECIMAL(12, 2) NULL,
-    `fee_max` DECIMAL(12, 2) NULL,
-    `preference_note` VARCHAR(200) NULL,
-    `status` VARCHAR(30) NOT NULL DEFAULT 'CONSIDERING',
-    `application_deadline` DATE NULL,
-    `verification_status` VARCHAR(20) NOT NULL DEFAULT 'UNVERIFIED',
-    `last_verified_at` DATETIME(3) NULL,
-    `notes` TEXT NULL,
-    `created_by_id` INTEGER NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL,
-
-    INDEX `college_shortlist_entries_lead_id_status_idx`(`lead_id`, `status`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
-CREATE TABLE `mba_applications` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `lead_id` INTEGER NOT NULL,
-    `shortlist_entry_id` INTEGER NULL,
-    `college_name` VARCHAR(200) NOT NULL,
-    `program_name` VARCHAR(200) NULL,
-    `admission_cycle` VARCHAR(20) NULL,
-    `status` VARCHAR(30) NOT NULL DEFAULT 'NOT_STARTED',
-    `application_reference` VARCHAR(80) NULL,
-    `submitted_at` DATETIME(3) NULL,
-    `deadline` DATE NULL,
-    `outstanding_requirements` TEXT NULL,
-    `offer_status` VARCHAR(30) NULL,
-    `next_action` VARCHAR(200) NULL,
-    `notes` TEXT NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    `updated_at` DATETIME(3) NOT NULL,
-
-    INDEX `mba_applications_lead_id_status_idx`(`lead_id`, `status`),
-    INDEX `mba_applications_shortlist_entry_id_idx`(`shortlist_entry_id`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
+-- AddForeignKey
 ALTER TABLE `lead_academic_profiles` ADD CONSTRAINT `lead_academic_profiles_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_exam_attempts` ADD CONSTRAINT `lead_exam_attempts_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_exam_attempts` ADD CONSTRAINT `lead_exam_attempts_exam_id_fkey` FOREIGN KEY (`exam_id`) REFERENCES `entrance_exams`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_preferences` ADD CONSTRAINT `lead_preferences_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_preference_locations` ADD CONSTRAINT `lead_preference_locations_preference_id_fkey` FOREIGN KEY (`preference_id`) REFERENCES `lead_preferences`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_preference_specializations` ADD CONSTRAINT `lead_preference_specializations_preference_id_fkey` FOREIGN KEY (`preference_id`) REFERENCES `lead_preferences`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_preference_categories` ADD CONSTRAINT `lead_preference_categories_preference_id_fkey` FOREIGN KEY (`preference_id`) REFERENCES `lead_preferences`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `lead_counselling` ADD CONSTRAINT `lead_counselling_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `college_shortlist_entries` ADD CONSTRAINT `college_shortlist_entries_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `college_shortlist_entries` ADD CONSTRAINT `college_shortlist_entries_created_by_id_fkey` FOREIGN KEY (`created_by_id`) REFERENCES `users`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `mba_applications` ADD CONSTRAINT `mba_applications_lead_id_fkey` FOREIGN KEY (`lead_id`) REFERENCES `leads`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE `mba_applications` ADD CONSTRAINT `mba_applications_shortlist_entry_id_fkey` FOREIGN KEY (`shortlist_entry_id`) REFERENCES `college_shortlist_entries`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'CONTACT_PENDING', 'Contact Pending', '', 'secondary', true, false, 90, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'CONTACT_PENDING');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'COUNSELLING_SCHEDULED', 'Counselling Scheduled', '', 'info', true, false, 100, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'COUNSELLING_SCHEDULED');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'COUNSELLING_COMPLETED', 'Counselling Completed', '', 'primary', true, false, 110, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'COUNSELLING_COMPLETED');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'PROFILE_EVALUATION_PENDING', 'Profile Evaluation Pending', '', 'warning', true, false, 120, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'PROFILE_EVALUATION_PENDING');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'COLLEGE_SHORTLISTING', 'College Shortlisting', '', 'info', true, false, 130, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'COLLEGE_SHORTLISTING');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'APPLICATION_IN_PROGRESS', 'Application In Progress', '', 'primary', true, false, 140, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'APPLICATION_IN_PROGRESS');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'APPLICATION_SUBMITTED', 'Application Submitted', '', 'success', true, false, 150, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'APPLICATION_SUBMITTED');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'ADMISSION_OFFERED', 'Admission Offered', '', 'success', true, false, 160, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'ADMISSION_OFFERED');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'CONVERTED', 'Converted', '', 'success', true, false, 170, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'CONVERTED');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'ON_HOLD', 'On Hold', '', 'warning', true, false, 180, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'ON_HOLD');
-INSERT INTO `lead_statuses` (`code`, `name`, `description`, `color`, `is_active`, `is_system`, `sort_order`, `created_at`)
-SELECT 'DISQUALIFIED', 'Disqualified', '', 'danger', true, false, 190, CURRENT_TIMESTAMP(3) FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `lead_statuses` WHERE `code` = 'DISQUALIFIED');
-
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'CAT', 'CAT', 'PERCENTILE', true, 10 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'CAT');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'XAT', 'XAT', 'PERCENTILE', true, 20 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'XAT');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'NMAT', 'NMAT', 'SCALED', true, 30 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'NMAT');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'SNAP', 'SNAP', 'SCALED', true, 40 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'SNAP');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'CMAT', 'CMAT', 'MIXED', true, 50 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'CMAT');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'MAT', 'MAT', 'MIXED', true, 60 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'MAT');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'GMAT', 'GMAT', 'SCALED', true, 70 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'GMAT');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'MAH_MBA_CET', 'MAH MBA CET', 'PERCENTILE', true, 80 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'MAH_MBA_CET');
-INSERT INTO `entrance_exams` (`code`, `name`, `score_kind`, `is_active`, `sort_order`)
-SELECT 'OTHER', 'Other', 'MIXED', true, 90 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `entrance_exams` WHERE `code` = 'OTHER');
-
-INSERT INTO `_prisma_migrations` (`id`, `checksum`, `finished_at`, `migration_name`, `logs`, `rolled_back_at`, `started_at`, `applied_steps_count`)
-SELECT '73deb782-6dc6-4bda-b41f-dcd96fc048e2', 'f4a3f30301377d364b8d513455df1a424c7cbfb357af62f46f1cbf24a5448f30', CURRENT_TIMESTAMP(3), '20261029110000_bschool_admissions_profile', NULL, NULL, CURRENT_TIMESTAMP(3), 1
-FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `_prisma_migrations` WHERE `migration_name` = '20261029110000_bschool_admissions_profile');
-
-SET FOREIGN_KEY_CHECKS=1;

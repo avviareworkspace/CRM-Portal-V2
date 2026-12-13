@@ -9,45 +9,45 @@ interface LoginViewProps {
 
 export function PlatformShowcaseLeft() {
   return (
-    <section className="login-split-left" aria-label="Bschool Bridge Platform Showcase">
+    <section className="login-split-left" aria-label="Avviare Educational Hub Platform Showcase">
       <div className="split-left-overlay">
         {/* Main Hero Header */}
         <div className="ad-header-group">
           <div className="ad-kicker">
-            <span className="ad-kicker-badge">BSCHOOL BRIDGE</span> ADMISSIONS PLATFORM
+            <span className="ad-kicker-badge">AVVIARE EDUCATIONAL HUB</span> ADMISSIONS CRM
           </div>
-          <h1 className="ad-batch-title">Compare 700+ BSchools</h1>
-          <h2 className="ad-subhead">Discover MBA &amp; PGDM Programs with Transparent Placement Signals</h2>
+          <h1 className="ad-batch-title">Student Admissions &amp; Counselling</h1>
+          <h2 className="ad-subhead">Manage Inquiries, Follow-ups, and Admissions in One Place</h2>
           <p className="ad-description">
-            Compare fees, cutoffs, and placement ROI using curated research notes and public rankings — so you can
-            shortlist B-schools with clearer context.
+            Track prospective students from first inquiry through counselling, school &amp; graduation profiling,
+            and post-admission onboarding with full accountability.
           </p>
         </div>
 
-        {/* Platform Performance & Proof Metrics from bschoolbridge.com */}
+        {/* Platform Highlights */}
         <div className="ad-stats-container">
           <div className="ad-hero-stat">
-            <div className="ad-stat-big-number">700+</div>
-            <div className="ad-stat-big-label">B-Schools Listed &amp; Verified</div>
+            <div className="ad-stat-big-number">360°</div>
+            <div className="ad-stat-big-label">Lead to Admission Tracking</div>
           </div>
           <div className="ad-stat-list">
             <div className="ad-stat-pill">
-              <span className="ad-stat-value">4 Major Rankings</span>
-              <span className="ad-stat-tag">NIRF, Outlook, BT, IIRF</span>
+              <span className="ad-stat-value">Counsellor Queues</span>
+              <span className="ad-stat-tag">Calls, Visits &amp; Follow-ups</span>
             </div>
             <div className="ad-stat-pill">
-              <span className="ad-stat-value">18+ Research Guides</span>
-              <span className="ad-stat-tag">Cutoffs &amp; Selection Criteria</span>
+              <span className="ad-stat-value">Smart Routing</span>
+              <span className="ad-stat-tag">UG &amp; PG Program Workflows</span>
             </div>
             <div className="ad-stat-pill">
-              <span className="ad-stat-value">100% Data-Backed</span>
-              <span className="ad-stat-tag">No Commission Push</span>
+              <span className="ad-stat-value">After Admission</span>
+              <span className="ad-stat-tag">Enrollment &amp; Student Care</span>
             </div>
           </div>
         </div>
 
         <p className="ad-support-highlight">
-          Covering CAT, XAT, NMAT, SNAP, MAT, CMAT cutoffs, ROI calculator &amp; free counselling.
+          Avviare Educational Hub · Admissions Counselling &amp; Operations Portal.
         </p>
       </div>
     </section>
@@ -70,11 +70,11 @@ export function LoginView({ errors }: LoginViewProps) {
           {/* Logo & Institute Branding */}
           <div className="login-brand-header">
             <img
-              src="/static/assests/bschool-bridge-logo-trimmed.png"
-              alt="Bschool Bridge"
+              src="/static/assests/AEHlogofull.png"
+              alt="Avviare Educational Hub"
               className="login-brand-logo-img"
               width={210}
-              height={90}
+              height={77}
             />
           </div>
 

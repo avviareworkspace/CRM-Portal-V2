@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PostButton } from "@/components/client-form";
-import { Card, Empty, PageHeader, PriorityBadge, StatusBadge } from "@/components/ui";
+import { Card, Empty, PriorityBadge, StatusBadge } from "@/components/ui";
+import { PortalTimeline } from "@/components/portal-timeline";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
-import { parseLeadNoteMeta } from "@/modules/leads/lead.forms";
 import { statusHistory } from "@/modules/leads/status-history";
 import { fullName, presentActivity, presentAll, presentBusiness, presentLead } from "@/modules/presenters";
 import { requireAdmin } from "@/server/actor";
 import { requiredId } from "@/server/request";
 import { formatDay, formatStamp, presentedString, routeLabel, truncateChars } from "../../format";
-import { deleteLeadActivity, manualRoute } from "../../mutations";
+import { deleteLeadActivity } from "../../mutations";
 
 export const metadata = { title: "Lead Details" };
 
@@ -25,7 +25,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
   const user = await requireAdmin();
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
-    include: { assigned_counsellor: { include: { admin: true } }, source: true },
+    include: { assigned_counsellor: { include: { admin: true } }, source: true, admission_associate: true },
   });
   if (!lead) notFound();
   const [activities, business, history] = await Promise.all([
@@ -42,47 +42,74 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
   const shownBusiness = presentBusiness(business);
   const superadmin = Boolean(user.admin_profile?.is_superadmin);
   const latest = history[0];
-  const noteParts = parseLeadNoteMeta(lead.notes ?? "");
-  const courseParts = String(lead.course_interested ?? "")
-    .split("·")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const specialization = courseParts[0] ?? lead.course_interested ?? "";
-  const targetExam = noteParts.meta.target_exam || courseParts[1] || "";
 
   return (
-    <>
-      <PageHeader title={`Lead Details - ${lead.first_name} ${lead.last_name}`} />
-      <section className="content">
-        <div className="container-fluid">
-          <Card
-            title="Lead Information"
-            tools={
-              <div className="btn-group">
-                {lead.assigned_counsellor ? (
-                  <form action={reverse("admin_run_ai_workflow", lead.id)} method="post" className="d-inline">
-                    <button className="btn btn-info btn-sm" type="submit">Run AI Workflow</button>
-                  </form>
-                ) : (
-                  <button className="btn btn-info btn-sm" type="button" disabled title="Lead must be assigned to a counsellor to run AI workflow">
-                    Run AI Workflow
-                  </button>
-                )}
-                <a href="#manual-route" className="btn btn-primary btn-sm">Manual Route</a>
-                <Link href={reverse("edit_lead", lead.id)} className="btn btn-warning btn-sm">Edit Lead</Link>
-                <Link href={reverse("manage_leads")} className="btn btn-secondary btn-sm">Back to Leads</Link>
-              </div>
-            }
-          >
-            {lead.assigned_counsellor ? null : (
-              <div className="alert alert-warning">
-                This lead is not assigned to any counsellor. AI Workflow requires a counsellor assignment to function properly.
-              </div>
+    <div className="crm-lead-page">
+      <header className="crm-lead-header">
+        <div className="crm-lead-header-top">
+          <div>
+            <div className="crm-lead-id">{lead.lead_id}</div>
+            <h1>{lead.first_name} {lead.last_name}</h1>
+            <div className="crm-lead-header-meta">
+              <StatusBadge code={lead.status} />
+              <PriorityBadge code={lead.priority} />
+              <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                {lead.source.name}
+              </span>
+              {lead.admission_associate ? (
+                <span className="badge badge-light" style={{ background: "rgba(11,114,0,0.35)", color: "#dcfce7" }}>
+                  Associate: {lead.admission_associate.name}
+                </span>
+              ) : null}
+              {lead.payment_status ? (
+                <span className={`badge badge-${lead.payment_status === "PAID" ? "success" : "warning"}`}>
+                  {lead.payment_status}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="crm-lead-actions">
+            <Link href={reverse("manage_leads")} className="btn btn-light btn-sm">
+              <i className="fas fa-arrow-left" /> Back to Leads
+            </Link>
+            {lead.assigned_counsellor ? (
+              <form action={reverse("admin_run_ai_workflow", lead.id)} method="post" className="d-inline">
+                <button className="btn btn-info btn-sm" type="submit">
+                  <i className="fas fa-robot" /> Run AI Workflow
+                </button>
+              </form>
+            ) : (
+              <button className="btn btn-info btn-sm" type="button" disabled title="Lead must be assigned to a counsellor to run AI workflow">
+                <i className="fas fa-robot" /> Run AI Workflow
+              </button>
             )}
-            <div className="row">
-              <div className="col-md-6">
-                <h5>Basic Information</h5>
-                <table className="table table-borderless">
+            <Link href={reverse("promote_lead_to_admission", lead.id)} className="btn btn-success btn-sm">
+              <i className="fas fa-user-graduate" /> After Admission
+            </Link>
+            <Link href={reverse("edit_lead", lead.id)} className="btn btn-warning btn-sm">
+              <i className="fas fa-pen" /> Edit Lead
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {lead.assigned_counsellor ? null : (
+        <div className="alert alert-warning">
+          This lead is not assigned to any counsellor. AI Workflow requires a counsellor assignment to function properly.
+        </div>
+      )}
+
+      <div className="crm-card">
+        <div className="crm-card-header">
+          <h3 className="crm-card-title">
+            <i className="fas fa-user crm-card-title-icon" /> Lead Information
+          </h3>
+        </div>
+        <div className="crm-card-body">
+          <div className="row">
+            <div className="col-md-6">
+              <h4 className="crm-section-title">Basic Information</h4>
+              <table className="table table-borderless">
                   <tbody>
                     <tr><td><strong>Lead ID:</strong></td><td>{lead.lead_id}</td></tr>
                     <tr><td><strong>Name:</strong></td><td>{lead.first_name} {lead.last_name}</td></tr>
@@ -95,22 +122,29 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                       <td><strong>Alternate Phone:</strong></td>
                       <td>{lead.alternate_phone ? <a href={`tel:${lead.alternate_phone}`}>{lead.alternate_phone}</a> : <span className="text-muted">Not provided</span>}</td>
                     </tr>
+                    <tr><td><strong>School Name:</strong></td><td>{lead.school_name || "Not provided"}</td></tr>
+                    <tr><td><strong>Position:</strong></td><td>{lead.position || "Not provided"}</td></tr>
                     <tr><td><strong>City:</strong></td><td>{lead.city || "Not provided"}</td></tr>
-                    <tr><td><strong>College:</strong></td><td>{lead.school_name || "Not provided"}</td></tr>
-                    <tr><td><strong>Specialization:</strong></td><td>{specialization || "Not provided"}</td></tr>
-                    <tr><td><strong>Target Exam:</strong></td><td>{targetExam || "Not provided"}</td></tr>
                   </tbody>
                 </table>
               </div>
               <div className="col-md-6">
-                <h5>Profile Details</h5>
+                <h4 className="crm-section-title">Education Information</h4>
                 <table className="table table-borderless">
                   <tbody>
-                    <tr><td><strong>Percentile / Score:</strong></td><td>{noteParts.meta.percentile || "Not provided"}</td></tr>
-                    <tr><td><strong>Work Experience:</strong></td><td>{noteParts.meta.work_experience || "Not provided"}</td></tr>
-                    <tr><td><strong>Academic Background:</strong></td><td>{noteParts.meta.academic_background || "Not provided"}</td></tr>
-                    <tr><td><strong>Budget:</strong></td><td>{noteParts.meta.budget || "Not provided"}</td></tr>
-                    <tr><td><strong>Campaign / Form:</strong></td><td>{lead.source_campaign || "Not provided"}</td></tr>
+                    <tr>
+                      <td><strong>Graduation Status:</strong></td>
+                      <td>{lead.graduation_status === "YES" ? <span className="badge badge-success">Yes</span> : <span className="badge badge-secondary">No</span>}</td>
+                    </tr>
+                    {lead.graduation_status === "YES" ? (
+                      <>
+                        <tr><td><strong>Graduation Course:</strong></td><td>{lead.graduation_course || "Not provided"}</td></tr>
+                        <tr><td><strong>Graduation Year:</strong></td><td>{lead.graduation_year ?? "Not provided"}</td></tr>
+                        <tr><td><strong>Graduation College:</strong></td><td>{lead.graduation_college || "Not provided"}</td></tr>
+                      </>
+                    ) : null}
+                    <tr><td><strong>Course Interested:</strong></td><td>{lead.course_interested || "Not provided"}</td></tr>
+                    <tr><td><strong>Industry:</strong></td><td>{lead.industry || "Not provided"}</td></tr>
                     <tr><td><strong>Address:</strong></td><td>{lead.address || "Not provided"}</td></tr>
                   </tbody>
                 </table>
@@ -118,7 +152,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
             </div>
             <div className="row mt-3">
               <div className="col-md-6">
-                <h5>Lead Status</h5>
+                <h4 className="crm-section-title">Lead Status</h4>
                 <table className="table table-borderless">
                   <tbody>
                     <tr>
@@ -138,7 +172,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                 </table>
               </div>
               <div className="col-md-6">
-                <h5>Assignment & Source</h5>
+                <h4 className="crm-section-title">Assignment &amp; Source</h4>
                 <table className="table table-borderless">
                   <tbody>
                     <tr>
@@ -146,6 +180,33 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                       <td>{lead.assigned_counsellor ? fullName(lead.assigned_counsellor.admin) : <span className="text-muted">Not assigned</span>}</td>
                     </tr>
                     <tr><td><strong>Lead Source:</strong></td><td>{lead.source.name}</td></tr>
+                    <tr>
+                      <td><strong>Applied Via:</strong></td>
+                      <td>
+                        {lead.admission_associate ? (
+                          <>
+                            <span className="badge badge-info mr-1">Associate</span>
+                            {lead.admission_associate.name} (<code>{lead.admission_associate.associate_code}</code>)
+                          </>
+                        ) : lead.applied_via === "ASSOCIATE" ? (
+                          <span className="badge badge-info">Associate</span>
+                        ) : (
+                          <span className="badge badge-light border">Direct</span>
+                        )}
+                      </td>
+                    </tr>
+                    {lead.application_number ? (
+                      <tr><td><strong>Application #:</strong></td><td><code>{lead.application_number}</code></td></tr>
+                    ) : null}
+                    {lead.payment_status ? (
+                      <tr>
+                        <td><strong>Portal Payment:</strong></td>
+                        <td>
+                          <span className={`badge badge-${lead.payment_status === "PAID" ? "success" : "warning"}`}>{lead.payment_status}</span>
+                          {lead.payment_reference ? <span className="small text-muted ml-2">Ref: {lead.payment_reference}</span> : null}
+                        </td>
+                      </tr>
+                    ) : null}
                     <tr><td><strong>Created:</strong></td><td>{formatStamp(lead.created_at)}</td></tr>
                     <tr><td><strong>Last Updated:</strong></td><td>{formatStamp(lead.updated_at)}</td></tr>
                     <tr>
@@ -165,14 +226,17 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
               </div>
             ) : null}
             <div className="mt-3">
-              <h5>Notes</h5>
-              {noteParts.freeform ? (
-                <div className="alert alert-info mb-0" style={{ whiteSpace: "pre-wrap" }}>{noteParts.freeform}</div>
+              <h4 className="crm-section-title">Notes</h4>
+              {lead.notes ? (
+                <div className="alert alert-info mb-0" style={{ whiteSpace: "pre-wrap" }}>{lead.notes}</div>
               ) : (
-                <p className="text-muted mb-0">No counsellor notes. Exam and profile details are listed above.</p>
+                <p className="text-muted mb-0">No notes available.</p>
               )}
             </div>
-          </Card>
+          </div>
+        </div>
+
+          <PortalTimeline lead={lead} />
 
           <Card title="Status history">
             {history.length === 0 ? (
@@ -293,37 +357,6 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
               </div>
             </Card>
           ) : null}
-
-          <Card title="Manual Student Routing">
-            <form id="manual-route" action={manualRoute.bind(null, lead.id)}>
-              <div className="form-group">
-                <label htmlFor="route_to">Route Student To:</label>
-                <select className="form-control" id="route_to" name="route_to" required defaultValue="">
-                  <option value="">Select routing option...</option>
-                  <option value="undergraduate_counselor">Undergraduate Counselor</option>
-                  <option value="graduate_counselor">Graduate Counselor</option>
-                  <option value="specialized_department">Specialized Department</option>
-                  <option value="senior_counselor">Senior Counselor</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label htmlFor="custom_reason">Custom Reason (Optional):</label>
-                <textarea className="form-control" id="custom_reason" name="custom_reason" rows={3} placeholder="Enter custom routing reason..." />
-              </div>
-              <div className="alert alert-info">
-                <strong>Routing Effects:</strong>
-                <ul className="mb-0 mt-2">
-                  <li><strong>Undergraduate Counselor:</strong> Status → Qualified, Priority → Medium</li>
-                  <li><strong>Graduate Counselor:</strong> Status → Qualified, Priority → High</li>
-                  <li><strong>Specialized Department:</strong> Status → Proposal Sent, Priority → High</li>
-                  <li><strong>Senior Counselor:</strong> Status → Negotiation, Priority → Urgent</li>
-                </ul>
-              </div>
-              <button type="submit" className="btn btn-primary">Route Student</button>
-            </form>
-          </Card>
-        </div>
-      </section>
-    </>
+    </div>
   );
 }

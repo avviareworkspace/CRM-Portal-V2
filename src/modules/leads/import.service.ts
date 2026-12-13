@@ -13,53 +13,64 @@ import { duplicatePhoneMessage, findLeadByPhone } from "./phone-lookup";
 
 export const IMPORT_FAILURES_MAX_ROWS = 5000;
 
-/** Template columns aligned with the Bschool Bridge website lead webhook contract. */
+/** Template columns matching Avviare CRM lead fields. */
 export const IMPORT_TEMPLATE_HEADERS = [
-  "fullName",
-  "phone",
+  "name",
   "email",
-  "targetExam",
-  "percentile",
-  "city",
-  "workExperience",
-  "academicBackground",
-  "budget",
-  "specialization",
-  "college",
-  "notes",
-  "source",
+  "phone",
+  "alternate_phone",
+  "address",
+  "School Name",
+  "graduation_status",
+  "graduation_course",
+  "graduation_year",
+  "graduation_college",
+  "course_interested",
+  "industry",
 ];
 
 export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
   [
-    "Riya Sharma",
-    "9876543210",
-    "riya.sharma@example.com",
-    "CAT 2026",
-    "90-95",
-    "Delhi",
-    "1–2 years",
-    "B.Com",
-    "₹10–15 lakh",
-    "Marketing",
-    "FMS Delhi",
-    "Requested evening callback",
-    "counseling_form",
+    "John Doe",
+    "john.doe@example.com",
+    "1234567890",
+    "",
+    "221B Baker Street, London",
+    "MIT University",
+    "YES",
+    "Computer Science",
+    "2020",
+    "MIT",
+    "MBA",
+    "Technology",
   ],
   [
-    "Aman Verma",
-    "9988776655",
-    "aman.verma@example.com",
-    "XAT 2026",
-    "80-85",
-    "Mumbai",
-    "fresher",
-    "B.Tech",
-    "under ₹10 lakh",
+    "Jane Smith",
+    "jane.smith@example.com",
+    "9876543210",
+    "",
+    "742 Evergreen Terrace, Springfield",
+    "Harvard University",
+    "NO",
+    "Not Applicable",
+    "",
+    "Not Applicable",
+    "Digital Marketing",
+    "Marketing",
+  ],
+  [
+    "Mike Johnson",
+    "mike.johnson@example.com",
+    "5551234567",
+    "",
+    "12 Palm Avenue, Noida",
+    "Stanford University",
+    "YES",
+    "Business Administration",
+    "2018",
+    "Harvard Business School",
+    "CFA Certification",
     "Finance",
-    "",
-    "",
-    "visit_popup",
   ],
 ];
 
@@ -110,7 +121,7 @@ function failureRow(rowNum: number, row: SheetRow, reason: string): ImportFailur
     const k = key.trim();
     if (k) raw[k] = isBlankCell(value) ? "" : String(value).trim();
   }
-  const name = cellAny(mapped, "fullName", "full_name", "name");
+  const name = cellAny(mapped, "name", "fullName", "full_name");
   return {
     row_num: rowNum,
     name,
@@ -139,9 +150,9 @@ export function leadFromImportRow(row: SheetRow, sourceId: number, assignedCouns
   // Map similar headers ("Full Name", "Mobile No.") onto canonical template keys.
   const mapped = remapImportRow(row);
 
-  const fullName = cellAny(mapped, "fullName", "full_name", "name", "student_name", "applicant_name");
+  const fullName = cellAny(mapped, "name", "fullName", "full_name", "student_name", "applicant_name");
   const phoneRaw = cellAny(mapped, "phone", "mobile", "phone_number");
-  if (!fullName) throw new Error("Missing required column value: fullName (or name)");
+  if (!fullName) throw new Error("Missing required column value: name");
   if (!phoneRaw) throw new Error("Missing required column value: phone");
 
   const phone = normalizeLeadPhone(phoneRaw);
@@ -149,31 +160,13 @@ export function leadFromImportRow(row: SheetRow, sourceId: number, assignedCouns
 
   const [first = "", ...rest] = fullName.split(/\s+/).filter(Boolean);
   const email = cellAny(mapped, "email", "email_address").toLowerCase() || placeholderLeadEmail(phone);
-  const targetExam = cellAny(mapped, "targetExam", "target_exam", "exam");
-  const specialization = cellAny(mapped, "specialization");
-  const courseInterested =
-    cellAny(mapped, "course_interested")
-    || [specialization, targetExam].filter(Boolean).join(" · ").slice(0, 200);
-  const college = cellAny(mapped, "college", "school_name", "School Name", "graduation_college");
+  const schoolName = cellAny(mapped, "school_name", "School Name", "college");
+  const courseInterested = cellAny(mapped, "course_interested");
   const city = cellAny(mapped, "city").slice(0, 100);
   const fatherName = cellAny(mapped, "Father Name", "father_name", "fatherName", "fathers_name", "parent_name");
   const noteLines = [
     cellAny(mapped, "notes", "message", "comments", "remark"),
     fatherName ? `Father name: ${fatherName}` : "",
-    targetExam ? `Target exam: ${targetExam}` : "",
-    cellAny(mapped, "percentile", "score_band", "exam_percentile")
-      ? `Percentile/score: ${cellAny(mapped, "percentile", "score_band", "exam_percentile")}`
-      : "",
-    cellAny(mapped, "workExperience", "work_experience")
-      ? `Work experience: ${cellAny(mapped, "workExperience", "work_experience")}`
-      : "",
-    cellAny(mapped, "academicBackground", "academic_background")
-      ? `Academic background: ${cellAny(mapped, "academicBackground", "academic_background")}`
-      : "",
-    cellAny(mapped, "budget") ? `Budget: ${cellAny(mapped, "budget")}` : "",
-    cellAny(mapped, "source", "lead_source", "form_type", "form")
-      ? `Website source: ${cellAny(mapped, "source", "lead_source", "form_type", "form")}`
-      : "",
   ].filter(Boolean);
 
   let graduationStatus = cellAny(mapped, "graduation_status").toUpperCase() || "NO";
@@ -193,15 +186,16 @@ export function leadFromImportRow(row: SheetRow, sourceId: number, assignedCouns
     email,
     phone,
     alternate_phone: cellAny(mapped, "alternate_phone"),
-    school_name: college.slice(0, 200),
+    school_name: schoolName.slice(0, 200),
+    position: cellAny(mapped, "position").slice(0, 100),
     address: cellAny(mapped, "address"),
     city,
     graduation_status: graduationStatus,
     graduation_course: graduated ? cellAny(mapped, "graduation_course") || "Not Specified" : "Not Applicable",
     graduation_college: graduated ? cellAny(mapped, "graduation_college") || "Not Specified" : "Not Applicable",
     graduation_year: graduationYear,
-    course_interested: courseInterested,
-    industry: cellAny(mapped, "industry"),
+    course_interested: courseInterested.slice(0, 200),
+    industry: cellAny(mapped, "industry").slice(0, 100),
     notes: noteLines.join("\n"),
     source_campaign: cellAny(mapped, "source", "lead_source", "form_type", "form").slice(0, 150) || null,
     source_id: sourceId,

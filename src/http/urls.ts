@@ -30,6 +30,7 @@ export const ROUTES = {
   admin_view_notifications: "/admin/notifications/",
   add_counsellor: "/counsellor/add/",
   manage_counsellors: "/counsellor/manage/",
+  manage_admission_associates: "/admin/associates/",
   counsellor_detail: "/counsellor/:counsellor_id/",
   unfreeze_counsellor_activity_add: "/counsellor/:counsellor_id/unfreeze-activity-add/",
   edit_counsellor: "/counsellor/edit/:counsellor_id/",

@@ -33,33 +33,35 @@ vi.mock("./phone-lookup", () => ({
   duplicatePhoneMessage: () => "Duplicate phone",
 }));
 
-describe("LeadForm website fields", () => {
+describe("LeadForm Avviare fields", () => {
   beforeEach(() => {
     state.phoneHit = null;
   });
 
-  it("maps website-style fields into lead columns on save", async () => {
+  it("maps Avviare lead fields into Lead columns on save", async () => {
     const { LeadForm } = await import("./lead.forms");
     const form = await LeadForm.create("admin", {
       data: {
         name: "Riya Sharma",
         phone: "+919876543210",
         email: "riya@example.com",
-        target_exam: "CAT 2026",
-        percentile: "90-95",
-        city: "Delhi",
-        work_experience: "1–2 years",
-        academic_background: "B.Com",
-        budget: "₹10–15 lakh",
-        specialization: "Marketing",
-        college: "FMS Delhi",
+        alternate_phone: "",
+        school_name: "DPS Noida",
+        position: "Student",
+        graduation_status: "YES",
+        graduation_course: "B.Com",
+        graduation_year: "2024",
+        graduation_college: "Delhi University",
+        course_interested: "MBA",
+        industry: "Education",
+        city: "Noida",
+        address: "Sector 62, Noida",
         notes: "Evening callback",
         source: "1",
         status: "NEW",
         priority: "MEDIUM",
-        assigned_counsellor: "",
+        assigned_counsellor: "4",
         next_follow_up: "",
-        alternate_phone: "",
       },
     });
     expect(await form.isValid()).toBe(true);
@@ -67,12 +69,43 @@ describe("LeadForm website fields", () => {
     expect(data.first_name).toBe("Riya");
     expect(data.last_name).toBe("Sharma");
     expect(data.phone).toBe("9876543210");
-    expect(data.school_name).toBe("FMS Delhi");
-    expect(data.course_interested).toBe("Marketing · CAT 2026");
-    expect(data.city).toBe("Delhi");
+    expect(data.school_name).toBe("DPS Noida");
+    expect(data.position).toBe("Student");
+    expect(data.graduation_status).toBe("YES");
+    expect(data.is_graduated).toBe("YES");
+    expect(data.graduation_course).toBe("B.Com");
+    expect(data.graduation_year).toBe(2024);
+    expect(data.graduation_college).toBe("Delhi University");
+    expect(data.course_interested).toBe("MBA");
+    expect(data.industry).toBe("Education");
+    expect(data.city).toBe("Noida");
+    expect(data.address).toBe("Sector 62, Noida");
     expect(data.source_id).toBe(1);
-    expect(String(data.notes)).toContain("Evening callback");
-    expect(String(data.notes)).toContain("Target exam: CAT 2026");
-    expect(String(data.notes)).toContain("Percentile/score: 90-95");
+    expect(data.assigned_counsellor_id).toBe(4);
+    expect(data.notes).toBe("Evening callback");
+  });
+
+  it("sets graduation_course and graduation_college to Not Applicable when not graduated", async () => {
+    const { LeadForm } = await import("./lead.forms");
+    const form = await LeadForm.create("counsellor-create", {
+      data: {
+        name: "Aman Verma",
+        phone: "9988776655",
+        email: "",
+        school_name: "Amity International",
+        graduation_status: "NO",
+        course_interested: "BBA",
+        source: "1",
+        status: "NEW",
+        priority: "MEDIUM",
+      },
+    });
+    expect(await form.isValid()).toBe(true);
+    const data = form.leadData();
+    expect(data.graduation_status).toBe("NO");
+    expect(data.is_graduated).toBe("NO");
+    expect(data.graduation_course).toBe("Not Applicable");
+    expect(data.graduation_college).toBe("Not Applicable");
+    expect(data.course_interested).toBe("BBA");
   });
 });

@@ -30,18 +30,18 @@ function poolFromDatabaseUrl(url: string) {
   };
 }
 
-/** True when the CRM schema is already present (e.g. phpMyAdmin import). */
-async function schemaAlreadyPresent(databaseUrl: string): Promise<boolean> {
+/** True when the CRM schema was imported manually (e.g. phpMyAdmin) without Prisma migration tracking. */
+async function manualSchemaWithoutPrisma(databaseUrl: string): Promise<boolean> {
   let conn: Connection | undefined;
   try {
     conn = await mariadb.createConnection(poolFromDatabaseUrl(databaseUrl));
-    const rows = await conn.query(
-      `SELECT COUNT(*) AS c
+    const rows = await conn.query<Array<{ table_name: string }>>(
+      `SELECT table_name
        FROM information_schema.tables
-       WHERE table_schema = DATABASE() AND table_name = 'users'`,
+       WHERE table_schema = DATABASE() AND table_name IN ('users', '_prisma_migrations')`,
     );
-    const count = Number(rows?.[0]?.c ?? 0);
-    return count > 0;
+    const names = new Set(rows.map((r) => r.table_name));
+    return names.has("users") && !names.has("_prisma_migrations");
   } finally {
     await conn?.end().catch(() => undefined);
   }
@@ -59,8 +59,8 @@ export async function applyPendingMigrations(): Promise<void> {
   }
 
   try {
-    if (await schemaAlreadyPresent(databaseUrl)) {
-      logger.info("Database schema already present — skipping prisma migrate deploy");
+    if (await manualSchemaWithoutPrisma(databaseUrl)) {
+      logger.info("Manual database schema without _prisma_migrations — skipping prisma migrate deploy");
       return;
     }
   } catch (err) {

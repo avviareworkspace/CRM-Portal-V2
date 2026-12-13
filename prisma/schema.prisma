@@ -184,6 +184,13 @@ model Lead {
   enrichment_notes       String    @db.Text
   routed_to              String    @default("") @db.VarChar(100)
   routing_reason         String    @db.Text
+  application_id         String?   @unique @db.VarChar(64)
+  application_number     String    @default("") @db.VarChar(32)
+  applied_via            String    @default("DIRECT") @db.VarChar(20)
+  admission_associate_id Int?
+  payment_status         String    @default("") @db.VarChar(30)
+  payment_reference      String    @default("") @db.VarChar(64)
+  paid_at                DateTime?
 
   source              LeadSource           @relation(fields: [source_id], references: [id], onDelete: Restrict)
   assigned_counsellor Counsellor?          @relation("LeadAssignedCounsellor", fields: [assigned_counsellor_id], references: [id], onDelete: SetNull)
@@ -201,6 +208,7 @@ model Lead {
   counselling         LeadCounselling?
   shortlist_entries   CollegeShortlistEntry[]
   mba_applications    MbaApplication[]
+  admission_associate AdmissionAssociate?  @relation(fields: [admission_associate_id], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([priority])
@@ -212,7 +220,30 @@ model Lead {
   @@index([assigned_counsellor_id, status])
   @@index([assigned_counsellor_id, last_contact_date, created_at])
   @@index([source_id, status])
+  @@index([admission_associate_id])
+  @@index([applied_via])
   @@map("leads")
+}
+
+model AdmissionAssociate {
+  id             Int      @id @default(autoincrement())
+  associate_code String   @unique @db.VarChar(32)
+  name           String   @db.VarChar(200)
+  phone          String   @default("") @db.VarChar(15)
+  email          String   @default("") @db.VarChar(254)
+  organization   String   @default("") @db.VarChar(150)
+  city           String   @default("") @db.VarChar(100)
+  discount_code  String   @default("") @db.VarChar(32)
+  is_active      Boolean  @default(true)
+  notes          String   @default("") @db.Text
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  leads Lead[]
+
+  @@index([is_active])
+  @@index([phone])
+  @@map("admission_associates")
 }
 
 model LeadAlternatePhone {

@@ -6,7 +6,7 @@ import { nextActionChoices } from "@/modules/reference/reference.service";
 import { QueueContactButtons, QuickOutcomeForm } from "../_components/quick-outcome-form";
 import { counsellorContext } from "../_lib/owned";
 
-export const metadata = { title: "Today’s Call Queue | Bschool Bridge" };
+export const metadata = { title: "Today’s Call Queue | Avviare CRM" };
 
 function QueueSection({
   title,

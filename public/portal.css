@@ -25,6 +25,38 @@
         .main-sidebar::before {
             background-color: var(--bb-indigo) !important;
         }
+        .main-sidebar {
+            position: fixed !important;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            height: 100vh !important;
+            display: flex !important;
+            flex-direction: column;
+            overflow: hidden !important;
+        }
+        .main-sidebar .brand-link {
+            flex-shrink: 0;
+        }
+        .main-sidebar .sidebar {
+            flex: 1 1 auto;
+            min-height: 0;
+            height: auto !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            overscroll-behavior: contain;
+            padding-bottom: 1.5rem;
+        }
+        .main-sidebar .sidebar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .main-sidebar .sidebar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.22);
+            border-radius: 3px;
+        }
+        .main-sidebar .sidebar::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.36);
+        }
         .brand-link .brand-text {
             font-weight: 600;
         }
@@ -971,17 +1003,37 @@
             gap: 0.35rem;
             white-space: nowrap;
         }
+        .table-actions-group > form {
+            margin: 0;
+            display: inline-flex;
+        }
+        .crm-leads-table .table-actions-group {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.3rem;
+        }
+        .crm-leads-table .table-actions-group > form {
+            display: flex;
+        }
         .btn-table-action {
             display: inline-flex;
             align-items: center;
-            gap: 0.25rem;
+            justify-content: center;
+            gap: 0.3rem;
             padding: 0.22rem 0.55rem;
             font-size: 0.76rem;
             font-weight: 600;
+            border: 1px solid currentColor;
+            background: transparent;
+            cursor: pointer;
             border-radius: 4px;
             text-decoration: none !important;
             line-height: 1.3;
             transition: all 0.12s ease;
+        }
+        .crm-leads-table .btn-table-action {
+            justify-content: flex-start;
+            width: 100%;
         }
 
         /* Card Enhancements */
@@ -1148,13 +1200,13 @@
             transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
         }
         .crm-status-chip:hover {
-            background: #eff6ff;
-            border-color: #bfdbfe;
-            color: #1d4ed8;
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #0B7200;
         }
         .crm-status-chip.is-active {
-            background: #3157E8;
-            border-color: #3157E8;
+            background: #0B7200;
+            border-color: #0B7200;
             color: #ffffff;
         }
         .crm-status-chip:disabled {
@@ -1164,6 +1216,7 @@
         .crm-lead-header {
             background: #18204A;
             border: 1px solid #28336a;
+            border-top: 3px solid #0B7200;
             border-radius: 10px;
             padding: 1.35rem 1.5rem;
             color: #ffffff;
@@ -1362,5 +1415,121 @@
             align-items: center;
             gap: 0.35rem;
             padding-bottom: 0.1rem;
+        }
+
+        /* Admission Portal Timeline */
+        .crm-portal-timeline {
+            list-style: none;
+            margin: 0;
+            padding: 0 0 0 1.65rem;
+            position: relative;
+        }
+        .crm-portal-timeline::before {
+            content: "";
+            position: absolute;
+            left: 0.65rem;
+            top: 0.4rem;
+            bottom: 0.4rem;
+            width: 2px;
+            background: #e2e8f0;
+        }
+        .crm-timeline-step {
+            position: relative;
+            padding: 0 0 1.1rem 0.65rem;
+        }
+        .crm-timeline-step:last-child {
+            padding-bottom: 0;
+        }
+        .crm-timeline-dot {
+            position: absolute;
+            left: -1.65rem;
+            top: 0.15rem;
+            width: 1.35rem;
+            height: 1.35rem;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            color: #ffffff;
+            background: #94a3b8;
+            box-shadow: 0 0 0 3px #ffffff;
+        }
+        .crm-timeline-step.is-done .crm-timeline-dot {
+            background: #0B7200;
+        }
+        .crm-timeline-step.is-pending .crm-timeline-dot {
+            background: #d97706;
+        }
+        .crm-timeline-step.is-failed .crm-timeline-dot {
+            background: #dc2626;
+        }
+        .crm-timeline-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .crm-timeline-title {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: #0f172a;
+        }
+        .crm-timeline-time {
+            font-size: 0.76rem;
+            color: #64748b;
+            font-weight: 600;
+        }
+        .crm-timeline-detail {
+            margin-top: 0.2rem;
+            font-size: 0.83rem;
+            color: #475569;
+        }
+
+        /* Compact Manage Leads table so all columns fit without horizontal scrolling */
+        .crm-leads-table {
+            width: 100%;
+            table-layout: auto;
+        }
+        .crm-leads-table th,
+        .crm-leads-table td {
+            padding: 0.5rem 0.55rem !important;
+            font-size: 0.84rem;
+            vertical-align: middle !important;
+            white-space: normal;
+            word-break: break-word;
+        }
+        .crm-leads-table .font-weight-semibold {
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        .crm-print-only {
+            display: none;
+        }
+        @media print {
+            .main-sidebar,
+            .main-header,
+            .main-footer,
+            .content-header,
+            .security-banner,
+            .security-watermark,
+            .crm-no-print,
+            .crm-print-hide {
+                display: none !important;
+            }
+            .content-wrapper {
+                margin-left: 0 !important;
+                background: #ffffff !important;
+            }
+            .crm-print-only {
+                display: block !important;
+            }
+            .crm-card,
+            .card {
+                box-shadow: none !important;
+                break-inside: avoid;
+            }
         }
 

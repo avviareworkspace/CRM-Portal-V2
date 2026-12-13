@@ -4,7 +4,7 @@ import { prisma, Prisma } from "../../lib/prisma";
 import { localDayBounds, parseIsoDate } from "../../lib/time";
 import { PRESET_OUTCOMES } from "../activities/activity.form";
 
-export const MANAGE_LEADS_FILTER_PARAMS = ["search", "status", "priority", "counsellor", "source"] as const;
+export const MANAGE_LEADS_FILTER_PARAMS = ["search", "status", "priority", "counsellor", "source", "applied_via", "associate"] as const;
 export const UNASSIGNED = "none";
 
 export type ManageLeadFilters = Partial<Record<(typeof MANAGE_LEADS_FILTER_PARAMS)[number], string>>;
@@ -47,6 +47,9 @@ export async function leadSearchWhere(rawTerm: string): Promise<Prisma.LeadWhere
     { source: { is: { name: contains } } },
     { notes: contains },
     { address: contains },
+    { application_number: contains },
+    { admission_associate: { is: { name: contains } } },
+    { admission_associate: { is: { associate_code: contains } } },
     { assigned_counsellor: { is: { admin: { is: { first_name: contains } } } } },
     { assigned_counsellor: { is: { admin: { is: { last_name: contains } } } } },
   ];
@@ -68,11 +71,14 @@ export async function manageLeadsWhere(params: FieldBag): Promise<Prisma.LeadWhe
   if (f.counsellor === UNASSIGNED) and.push({ assigned_counsellor_id: null });
   else if (f.counsellor && /^-?\d+$/.test(f.counsellor)) and.push({ assigned_counsellor_id: Number(f.counsellor) });
   if (f.source && /^-?\d+$/.test(f.source)) and.push({ source_id: Number(f.source) });
+  if (f.applied_via === "DIRECT" || f.applied_via === "ASSOCIATE") and.push({ applied_via: f.applied_via });
+  if (f.associate && /^-?\d+$/.test(f.associate)) and.push({ admission_associate_id: Number(f.associate) });
   return and.length ? { AND: and } : {};
 }
 
 export const leadListInclude = {
   source: true,
+  admission_associate: true,
   assigned_counsellor: { include: { admin: true } },
 } satisfies Prisma.LeadInclude;
 

@@ -5,7 +5,6 @@ import { formatDjango } from "@/lib/time";
 import { reverse } from "@/http/urls";
 import { logDataAccess, maybeAlertLeadViewBurst } from "@/modules/leads/audit";
 import { profileEditHistory } from "@/modules/leads/field-history";
-import { parseLeadNoteMeta } from "@/modules/leads/lead.forms";
 import { statusHistory } from "@/modules/leads/status-history";
 import { presentActivity, presentAll, presentLead } from "@/modules/presenters";
 import { LEAD_PRIORITIES, leadStatusChoices, nextActionChoices } from "@/modules/reference/reference.service";
@@ -13,6 +12,8 @@ import { formInput, formMarkup, type FormState } from "@/server/form";
 import { flash } from "@/server/flash";
 import { readSearch, requiredId, type SearchParams } from "@/server/request";
 import { PriorityBadge, StatusBadge } from "@/components/ui";
+import { PortalTimeline } from "@/components/portal-timeline";
+import { COORDINATION_TOPICS, notifyAdminsFromCounsellor } from "@/modules/notifications/coordination";
 import { ClientForm, PostButton } from "@/components/client-form";
 import { fail, accessActor, shown } from "../../../_lib/access";
 import { AlternatePhoneForm } from "../../_lib/alternate-phone-form";
@@ -47,7 +48,7 @@ import { LeadNotesEditButton, LeadNotesEditor } from "../../_components/lead-not
 import { QuickOutcomeForm } from "../../_components/quick-outcome-form";
 import { RevealPhoneButton } from "../../_components/reveal-phone";
 
-export const metadata = { title: "Lead | Bschool Bridge" };
+export const metadata = { title: "Lead | Avviare CRM" };
 
 function masked(phone: string) {
   return `****${phone.slice(-3)}`;
@@ -109,6 +110,30 @@ async function addAlternatePhone(leadId: number, _state: FormState, fd: FormData
   redirect(reverse("lead_detail", lead.id));
 }
 
+async function notifyAdminFromLead(leadId: number, fd: FormData) {
+  "use server";
+  const { user, counsellor, lead } = await ownedLead(leadId);
+  const rec = Object.fromEntries(fd.entries());
+  const topic = typeof rec.topic === "string" && rec.topic ? rec.topic : "Lead Escalation";
+  const message = typeof rec.message === "string" ? rec.message : "";
+  const counsellorName = `${user.first_name} ${user.last_name}`.trim() || user.email;
+  try {
+    await notifyAdminsFromCounsellor({
+      counsellorId: counsellor.id,
+      counsellorName,
+      employeeId: counsellor.employee_id,
+      targetAdminId: null,
+      topic,
+      leadId: lead.id,
+      message,
+    });
+    await flash("success", "Admin notified about this lead.");
+  } catch (err) {
+    await flash("error", fail(err, "Could not notify admin"));
+  }
+  redirect(reverse("lead_detail", lead.id));
+}
+
 export default async function LeadDetailPage({
   params,
   searchParams,
@@ -135,23 +160,19 @@ export default async function LeadDetailPage({
   await logDataAccess(await accessActor(user.id), "view_lead_detail", { counsellorId: counsellor.id, leadId: raw.id });
   await maybeAlertLeadViewBurst(profile);
   const lead = presentLead(raw);
-  const [history, profileEdits, statuses, nextActionRows] = await Promise.all([
+  const [history, profileEdits, statuses, nextActionRows, associate] = await Promise.all([
     statusHistory(lead.id),
     profileEditHistory(lead.id),
     leadStatusChoices(),
     nextActionChoices(),
+    lead.admission_associate_id
+      ? prisma.admissionAssociate.findUnique({ where: { id: lead.admission_associate_id } })
+      : Promise.resolve(null),
   ]);
   const nextNames = Object.fromEntries(nextActionRows);
   const blankPhone = AlternatePhoneForm.create();
   const fullName = `${lead.first_name} ${lead.last_name}`.trim();
   const addressLine = [lead.address, lead.city, lead.state, lead.country, lead.postal_code].filter(Boolean).join(", ");
-  const noteParts = parseLeadNoteMeta(lead.notes ?? "");
-  const courseParts = String(lead.course_interested ?? "")
-    .split("·")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const specialization = courseParts[0] ?? "";
-  const targetExam = noteParts.meta.target_exam || courseParts[1] || "";
   const statusLabel = statuses.find(([code]) => code === lead.status)?.[1] ?? lead.status;
   const waLink = whatsappHref(lead.whatsapp_phone || lead.phone);
   const canCreateBusiness = BUSINESS_READY.has(lead.status);
@@ -288,13 +309,8 @@ export default async function LeadDetailPage({
 
               <h4 className="crm-section-title">Academic & interest</h4>
               <div className="crm-field-grid mb-4">
-                <Field label="College / school">{valueOrMuted(lead.school_name)}</Field>
-                <Field label="Specialization">{valueOrMuted(specialization || lead.course_interested)}</Field>
-                <Field label="Target exam">{valueOrMuted(targetExam)}</Field>
-                <Field label="Percentile / score">{valueOrMuted(noteParts.meta.percentile)}</Field>
-                <Field label="Work experience">{valueOrMuted(noteParts.meta.work_experience)}</Field>
-                <Field label="Academic background">{valueOrMuted(noteParts.meta.academic_background)}</Field>
-                <Field label="Budget">{valueOrMuted(noteParts.meta.budget)}</Field>
+                <Field label="School name">{valueOrMuted(lead.school_name)}</Field>
+                <Field label="Course interested">{valueOrMuted(lead.course_interested)}</Field>
                 <Field label="Graduated?">{valueOrMuted(shown(lead, "get_graduation_status_display") || lead.graduation_status)}</Field>
                 <Field label="Graduation course">
                   {valueOrMuted(
@@ -330,6 +346,11 @@ export default async function LeadDetailPage({
               <h4 className="crm-section-title">Source & location</h4>
               <div className="crm-field-grid">
                 <Field label="Lead source">{valueOrMuted(lead.source?.name)}</Field>
+                <Field label="Applied via">
+                  {associate ? `${associate.name} (${associate.associate_code})` : lead.applied_via === "ASSOCIATE" ? "Associate" : "Direct"}
+                </Field>
+                <Field label="Application #">{valueOrMuted(lead.application_number)}</Field>
+                <Field label="Portal payment">{valueOrMuted(lead.payment_status)}</Field>
                 <Field label="Campaign / form">{valueOrMuted(lead.source_campaign)}</Field>
                 <Field label="Lead status"><StatusBadge code={lead.status} /></Field>
                 <Field label="Priority"><PriorityBadge code={lead.priority} /></Field>
@@ -354,9 +375,47 @@ export default async function LeadDetailPage({
 
           <LeadNotesEditor
             leadId={lead.id}
-            freeform={noteParts.freeform}
+            freeform={lead.notes ?? ""}
             initiallyEditing={editingNotes}
           />
+
+          <PortalTimeline lead={{ ...lead, admission_associate: associate }} />
+
+          <div className="crm-card">
+            <div className="crm-card-header">
+              <h3 className="crm-card-title">
+                <i className="fas fa-comments crm-card-title-icon" style={{ color: "#0B7200" }} /> Coordinate with Admin
+              </h3>
+            </div>
+            <div className="crm-card-body">
+              <form action={notifyAdminFromLead.bind(null, lead.id)}>
+                <div className="form-row">
+                  <div className="form-group col-md-4 mb-2">
+                    <label htmlFor="lead-coord-topic">Topic</label>
+                    <select id="lead-coord-topic" name="topic" className="form-control form-control-sm" defaultValue="Lead Escalation">
+                      {COORDINATION_TOPICS.map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group col-md-8 mb-2">
+                    <label htmlFor="lead-coord-msg">Message to Admin</label>
+                    <input
+                      id="lead-coord-msg"
+                      name="message"
+                      className="form-control form-control-sm"
+                      required
+                      maxLength={2000}
+                      placeholder={`Ask admin about ${lead.first_name} ${lead.last_name} (${lead.lead_id})…`}
+                    />
+                  </div>
+                </div>
+                <button type="submit" className="btn btn-sm text-white" style={{ background: "#0B7200", borderColor: "#0B7200" }}>
+                  <i className="fas fa-paper-plane mr-1" /> Notify Admin
+                </button>
+              </form>
+            </div>
+          </div>
 
           <div className="crm-card">
             <div className="crm-card-header">

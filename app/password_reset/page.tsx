@@ -37,14 +37,14 @@ async function requestReset(formData: FormData) {
       const body = [
         `Hello ${fullName(user)},`,
         "",
-        "We received a request to reset your password for your Bschool Bridge account.",
+        "We received a request to reset your password for your Avviare CRM account.",
         "",
         resetUrl,
         "",
         "If you did not request this password reset, please ignore this email.",
         "This link will expire in 24 hours.",
         "",
-        "Bschool Bridge",
+        "Avviare CRM",
       ].join("\n");
       await sendMail(user.email, `Password reset on ${new URL(origin).host}`, body);
     }
@@ -66,11 +66,11 @@ export default function PasswordResetPage() {
             {/* Logo */}
             <div className="login-brand-header">
               <img
-                src="/static/assests/bschool-bridge-logo-trimmed.png"
-                alt="Bschool Bridge"
+                src="/static/assests/AEHlogofull.png"
+                alt="Avviare Educational Hub"
                 className="login-brand-logo-img"
                 width={210}
-                height={90}
+                height={77}
               />
             </div>
 

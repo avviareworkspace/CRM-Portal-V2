@@ -1,17 +1,18 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, Empty, PageHeader, Pager, StatusBadge } from "@/components/ui";
+import { Card, Empty, Pager, StatusBadge } from "@/components/ui";
 import { reverse, withQuery } from "@/http/urls";
 import { paginate } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
-import { formatDjango } from "@/lib/time";
+import { formatDjango, localDayBounds, parseIsoDate } from "@/lib/time";
 import { fullName, presentActivity, presentAll, presentCounsellor, presentUser } from "@/modules/presenters";
 import { counsellorActivityBreakdown, counsellorLeadBreakdown } from "@/modules/dashboard/reports.service";
 import { counsellorActivitySnapshot } from "@/modules/dashboard/targets.service";
 import { templateLookups } from "@/modules/reference/reference.service";
 import { requireAdmin } from "@/server/actor";
 import { readSearch, requiredId, type SearchParams } from "@/server/request";
+import { CounsellorExportPdfButton } from "./report-controls";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Counsellor" };
@@ -55,11 +56,36 @@ export default async function CounsellorDetailPage({
   if (!row) notFound();
   const counsellor = presentCounsellor(row);
 
-  const recentWhere = { counsellor_id: id, activity_type: { not: "TRANSFER" } };
+  const fromIso = parseIsoDate(search.from) ?? "";
+  const toIso = parseIsoDate(search.to) ?? "";
+  const range = fromIso || toIso ? { from: fromIso || undefined, to: toIso || undefined } : undefined;
+  const recentDateFilter =
+    fromIso || toIso
+      ? {
+          completed_date: {
+            ...(fromIso ? { gte: localDayBounds(fromIso).start } : {}),
+            ...(toIso ? { lte: localDayBounds(toIso).end } : {}),
+          },
+        }
+      : {};
+  const recentWhere = { counsellor_id: id, activity_type: { not: "TRANSFER" }, ...recentDateFilter };
   const [leads, activities, touched, snapshot, recent, activeFreeze, freezeLogs, lookups] = await Promise.all([
-    counsellorLeadBreakdown(id),
-    counsellorActivityBreakdown(id),
-    prisma.lead.count({ where: { assigned_counsellor_id: id, last_contact_date: { not: null } } }),
+    counsellorLeadBreakdown(id, range),
+    counsellorActivityBreakdown(id, range),
+    prisma.lead.count({
+      where: {
+        assigned_counsellor_id: id,
+        last_contact_date: { not: null },
+        ...(fromIso || toIso
+          ? {
+              created_at: {
+                ...(fromIso ? { gte: localDayBounds(fromIso).start } : {}),
+                ...(toIso ? { lte: localDayBounds(toIso).end } : {}),
+              },
+            }
+          : {}),
+      },
+    }),
     counsellorActivitySnapshot(id),
     paginate(
       search.page,
@@ -99,35 +125,87 @@ export default async function CounsellorDetailPage({
   const types = lookups.activity_type_map;
 
   return (
-    <>
-      <PageHeader title={`Counsellor: ${name}`} />
-      <section className="content">
-        <div className="container-fluid pb-3">
-          <style>{`
-            .counsellor-stat-tile { border: 1px solid #dee2e6; border-radius: 4px; background: #fff; padding: .65rem .5rem; text-align: center; height: 100%; min-height: 4.5rem; }
-            .counsellor-stat-tile .stat-value { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
-            .counsellor-stat-tile .stat-label { font-size: .75rem; color: #495057; font-weight: 500; margin-top: .15rem; }
-            .breakdown-progress { height: 8px; background: #e9ecef; border-radius: 4px; overflow: hidden; }
-            .breakdown-progress-bar { height: 100%; background: #17a2b8; }
-            .target-progress-wrap { background: #e9ecef; border-radius: 4px; height: 10px; overflow: hidden; }
-            .target-progress-bar { background: #28a745; height: 100%; }
-          `}</style>
-          <div className="mb-3">
-            <Link className="btn btn-secondary btn-sm" href={reverse("manage_counsellors")}>
+    <div className="crm-lead-page">
+      <style>{`
+        .counsellor-stat-tile { border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; padding: .7rem .5rem; text-align: center; height: 100%; min-height: 4.5rem; }
+        .counsellor-stat-tile .stat-value { font-size: 1.35rem; font-weight: 700; line-height: 1.2; color: #18204A; }
+        .counsellor-stat-tile .stat-label { font-size: .75rem; color: #475569; font-weight: 600; margin-top: .15rem; }
+        .breakdown-progress { height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+        .breakdown-progress-bar { height: 100%; background: #0B7200; }
+        .target-progress-wrap { background: #e2e8f0; border-radius: 4px; height: 10px; overflow: hidden; }
+        .target-progress-bar { background: #0B7200; height: 100%; }
+      `}</style>
+      <header className="crm-lead-header">
+        <div className="crm-lead-header-top">
+          <div>
+            <div className="crm-lead-id">{counsellor.employee_id} · {counsellor.department || "Counsellor"}</div>
+            <h1>{name}</h1>
+            <div className="crm-lead-header-meta">
+              {counsellor.is_active ? (
+                <span className="badge badge-success">Active</span>
+              ) : (
+                <span className="badge badge-danger">Inactive</span>
+              )}
+              <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                {leads.total} Assigned Leads
+              </span>
+              <span className="badge badge-light" style={{ background: "rgba(11,114,0,0.35)", color: "#dcfce7" }}>
+                {activities.total} Activities
+              </span>
+            </div>
+          </div>
+          <div className="crm-lead-actions crm-no-print">
+            <Link className="btn btn-light btn-sm" href={reverse("manage_counsellors")}>
               <i className="fas fa-arrow-left" /> Back to Counsellors
             </Link>
-            <Link className="btn btn-primary btn-sm ml-1" href={withQuery(reverse("manage_leads"), { counsellor: id })}>
+            <Link className="btn btn-primary btn-sm" href={withQuery(reverse("manage_leads"), { counsellor: id })}>
               <i className="fas fa-list" /> Assigned leads
             </Link>
             {superadmin ? (
-              <Link className="btn btn-warning btn-sm ml-1" href={withQuery(reverse("counsellor_work_view"), { counsellor: id })}>
+              <Link className="btn btn-warning btn-sm" href={withQuery(reverse("counsellor_work_view"), { counsellor: id })}>
                 <i className="fas fa-briefcase" /> Work log
               </Link>
             ) : null}
-            <Link className="btn btn-info btn-sm ml-1" href={reverse("edit_counsellor", counsellor.id)}>
+            <Link className="btn btn-info btn-sm" href={reverse("edit_counsellor", counsellor.id)}>
               <i className="fas fa-edit" /> Edit
             </Link>
+            <CounsellorExportPdfButton
+              counsellorName={name}
+              employeeId={counsellor.employee_id}
+              from={fromIso}
+              to={toIso}
+            />
           </div>
+        </div>
+      </header>
+
+      <div className="crm-print-only mb-3 pb-2 border-bottom">
+        <h2 className="mb-1" style={{ color: "#18204A", fontWeight: 800 }}>
+          Avviare Educational Hub — {name} ({counsellor.employee_id}) Report
+        </h2>
+        <div className="small text-muted">
+          Date Range: <strong>{fromIso || toIso ? `${fromIso || "Start"} to ${toIso || "Today"}` : "All-Time"}</strong> · Generated:{" "}
+          {new Date().toLocaleString("en-IN")}
+        </div>
+      </div>
+
+      <div className="crm-card mb-3 crm-no-print">
+        <div className="crm-card-body py-2">
+          <form method="get" className="d-flex align-items-center flex-wrap" style={{ gap: "0.5rem" }}>
+            <strong className="small text-muted mr-1">Report Date Range:</strong>
+            <label htmlFor="c-from" className="small text-muted mb-0">From</label>
+            <input id="c-from" name="from" type="date" className="form-control form-control-sm" style={{ width: "auto" }} defaultValue={fromIso} />
+            <label htmlFor="c-to" className="small text-muted mb-0">To</label>
+            <input id="c-to" name="to" type="date" className="form-control form-control-sm" style={{ width: "auto" }} defaultValue={toIso} />
+            <button type="submit" className="btn btn-outline-primary btn-sm">Apply</button>
+            {fromIso || toIso ? (
+              <Link href={reverse("counsellor_detail", id)} className="btn btn-outline-secondary btn-sm">
+                Reset
+              </Link>
+            ) : null}
+          </form>
+        </div>
+      </div>
 
           <div className="row">
             <div className="col-lg-3 col-md-4 mb-3">
@@ -647,8 +725,6 @@ export default async function CounsellorDetailPage({
               </Card>
             </div>
           </div>
-        </div>
-      </section>
-    </>
+    </div>
   );
 }

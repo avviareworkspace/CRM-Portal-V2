@@ -17,6 +17,11 @@ import {
   websiteMetaNotes,
   workExperienceMonths,
 } from "./bschool-website-payload";
+import {
+  isAvviarePortalPayload,
+  normalizeAvviarePortalPayload,
+  type AvviareAssociatePayload,
+} from "./avviare-portal-payload";
 import { WEBSITE_SOURCE_CONTACTS, WEBSITE_SOURCE_ENQUIRY, WEBSITE_SOURCE_LEGACY, WEBSITE_WEBHOOK_SOURCE_DESCRIPTION } from "./website-sources";
 import { safeEqual, verifyHmacHeader } from "./hmac";
 
@@ -363,6 +368,183 @@ export function parseWebhookPayload(raw: Buffer, contentType: string): { records
   return { records: [{}] };
 }
 
+async function upsertAssociate(assoc: AvviareAssociatePayload) {
+  return prisma.admissionAssociate.upsert({
+    where: { associate_code: assoc.associate_code },
+    create: {
+      associate_code: assoc.associate_code,
+      name: assoc.name,
+      phone: assoc.phone,
+      email: assoc.email,
+      organization: assoc.organization,
+      city: assoc.city,
+      discount_code: assoc.discount_code,
+      is_active: assoc.is_active,
+      notes: "",
+    },
+    update: {
+      name: assoc.name || undefined,
+      phone: assoc.phone || undefined,
+      email: assoc.email || undefined,
+      organization: assoc.organization || undefined,
+      city: assoc.city || undefined,
+      discount_code: assoc.discount_code || undefined,
+      is_active: assoc.is_active,
+    },
+  });
+}
+
+export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg: ReturnType<typeof leadWebhookConfig>) {
+  const p = normalizeAvviarePortalPayload(raw);
+
+  const associateRow = p.associate ? await upsertAssociate(p.associate) : null;
+  if (p.event === "associate_sync") {
+    if (!associateRow) throw new Error("associate code is required");
+    return {
+      ok: true,
+      created: false,
+      associate_id: associateRow.id,
+      associate_code: associateRow.associate_code,
+    };
+  }
+
+  let existing = p.application_id
+    ? await prisma.lead.findUnique({ where: { application_id: p.application_id } })
+    : null;
+  if (!existing && p.phone) {
+    const matches = cfg.dedupe_by_phone ? await findLeadsByPhone(p.phone) : [];
+    if (matches[0]) {
+      existing = await prisma.lead.findUnique({ where: { id: matches[0].id } });
+    }
+  }
+  if (!existing && p.email && !p.email.endsWith("@example.com")) {
+    existing = await prisma.lead.findFirst({
+      where: { email: { equals: p.email } },
+      orderBy: [{ updated_at: "desc" }, { id: "desc" }],
+    });
+  }
+
+  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+  const eventNote = [
+    `[Portal ${p.event} ${stamp}]`,
+    p.application_number ? `App#: ${p.application_number}` : "",
+    p.payment_status ? `Payment: ${p.payment_status}${p.amount_paid != null ? ` (₹${p.amount_paid})` : ""}` : "",
+    p.notes,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  if (!existing) {
+    if (!p.phone) throw new Error("phone is required");
+    const source = await ensureSource("Admission Portal");
+    const fullName = p.full_name || "Admission Portal Lead";
+    const [first = "Portal", ...rest] = fullName.split(/\s+/).filter(Boolean);
+    const email = p.email || placeholderLeadEmail(p.phone).replace("lead.", "portal.");
+    const graduated = p.graduation_status === "YES";
+    const created = await createLead({
+      first_name: first.slice(0, 100),
+      last_name: rest.join(" ").slice(0, 100),
+      email,
+      phone: p.phone,
+      source_id: source.id,
+      status: p.payment_status === "PAID" ? "QUALIFIED" : "NEW",
+      school_name: p.school_name,
+      graduation_status: p.graduation_status || "NO",
+      graduation_course: graduated ? p.graduation_course || "Not Specified" : "Not Applicable",
+      graduation_college: graduated ? p.graduation_college || "Not Specified" : "Not Applicable",
+      graduation_year: p.graduation_year,
+      course_interested: p.course_interested,
+      address: p.address,
+      city: p.city,
+      state: p.state,
+      postal_code: p.postal_code,
+      source_campaign: p.applied_via === "ASSOCIATE" ? "portal_associate" : "portal_direct",
+      application_id: p.application_id || null,
+      application_number: p.application_number,
+      applied_via: p.applied_via,
+      admission_associate_id: associateRow?.id ?? null,
+      payment_status: p.payment_status || (p.event === "payment_completed" ? "PAID" : ""),
+      payment_reference: p.payment_reference,
+      paid_at: p.paid_at,
+      expected_value: p.fee_amount ?? 0,
+      actual_value: p.amount_paid ?? 0,
+      notes: eventNote,
+    });
+    return { ok: true, created: true, lead_id: created.id, lead_code: created.lead_id };
+  }
+
+  if (
+    p.event === "payment_completed" &&
+    existing.payment_status === "PAID" &&
+    p.payment_reference &&
+    existing.payment_reference === p.payment_reference
+  ) {
+    return { ok: true, created: false, lead_id: existing.id, lead_code: existing.lead_id, deduplicated: true };
+  }
+
+  const nextStatus =
+    p.event === "payment_completed" && (existing.status === "NEW" || existing.status === "CONTACTED")
+      ? "QUALIFIED"
+      : undefined;
+  const [first = existing.first_name, ...rest] = (p.full_name || "").split(/\s+/).filter(Boolean);
+  const nextNotes = eventNote
+    ? existing.notes.trim()
+      ? `${existing.notes.trim()}\n${eventNote}`
+      : eventNote
+    : existing.notes;
+
+  await updateLead(existing.id, {
+    ...(p.full_name ? { first_name: first.slice(0, 100), last_name: rest.join(" ").slice(0, 100) } : {}),
+    ...(p.email && (!existing.email || existing.email.endsWith("@example.com") || existing.email !== p.email)
+      ? { email: p.email }
+      : {}),
+    ...(p.phone ? { phone: p.phone } : {}),
+    ...(p.application_id && !existing.application_id ? { application_id: p.application_id } : {}),
+    ...(p.application_number ? { application_number: p.application_number } : {}),
+    ...(associateRow ? { admission_associate_id: associateRow.id, applied_via: "ASSOCIATE" } : {}),
+    ...(p.school_name ? { school_name: p.school_name } : {}),
+    ...(p.graduation_status ? { graduation_status: p.graduation_status } : {}),
+    ...(p.graduation_course ? { graduation_course: p.graduation_course } : {}),
+    ...(p.graduation_year ? { graduation_year: p.graduation_year } : {}),
+    ...(p.graduation_college ? { graduation_college: p.graduation_college } : {}),
+    ...(p.course_interested ? { course_interested: p.course_interested } : {}),
+    ...(p.address ? { address: p.address } : {}),
+    ...(p.city ? { city: p.city } : {}),
+    ...(p.state ? { state: p.state } : {}),
+    ...(p.postal_code ? { postal_code: p.postal_code } : {}),
+    ...(p.fee_amount != null ? { expected_value: p.fee_amount } : {}),
+    ...(p.amount_paid != null ? { actual_value: p.amount_paid } : {}),
+    ...(p.payment_status || p.event === "payment_completed"
+      ? { payment_status: p.payment_status || "PAID" }
+      : {}),
+    ...(p.payment_reference ? { payment_reference: p.payment_reference } : {}),
+    ...(p.paid_at ? { paid_at: p.paid_at } : {}),
+    ...(nextStatus ? { status: nextStatus } : {}),
+    notes: nextNotes,
+  });
+
+  if (existing.assigned_counsellor_id && (p.event === "form_submitted" || p.event === "payment_completed")) {
+    await prisma.leadActivity.create({
+      data: {
+        lead_id: existing.id,
+        counsellor_id: existing.assigned_counsellor_id,
+        activity_type: "NOTE",
+        subject:
+          p.event === "payment_completed"
+            ? `Portal payment completed${p.amount_paid != null ? ` (₹${p.amount_paid})` : ""}`
+            : `Portal application submitted${p.application_number ? ` (${p.application_number})` : ""}`,
+        description: eventNote,
+        outcome: p.payment_status || p.event,
+        next_action: "",
+        is_completed: true,
+        duration: 0,
+      },
+    });
+  }
+
+  return { ok: true, created: false, lead_id: existing.id, lead_code: existing.lead_id };
+}
+
 export async function processLeadWebhook(raw: Buffer, req: HeaderSource) {
   const parsed = parseWebhookPayload(raw, req.get("content-type") ?? "");
   if ("error" in parsed) return { ok: false, error: parsed.error };
@@ -376,7 +558,10 @@ export async function processLeadWebhook(raw: Buffer, req: HeaderSource) {
       continue;
     }
     try {
-      const out = await upsertFromRow(normalizeLeadWebhookPayload(item as Record<string, unknown>), cfg);
+      const record = item as Record<string, unknown>;
+      const out = isAvviarePortalPayload(record)
+        ? await upsertAvviarePortalEvent(record, cfg)
+        : await upsertFromRow(normalizeLeadWebhookPayload(record), cfg);
       if (out.created) created += 1;
       else updated += 1;
       results.push(out);

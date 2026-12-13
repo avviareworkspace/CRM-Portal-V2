@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "user:create-superuser": "tsx scripts/create-superuser.ts",
+    "data:sync-portal": "tsx scripts/sync-portal-data.ts",
     "data:import-django": "node --experimental-sqlite --import tsx scripts/import-django-data.ts"
   },
   "license": "UNLICENSED",

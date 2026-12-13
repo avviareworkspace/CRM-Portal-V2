@@ -10,7 +10,7 @@ import { adminCan } from "../../../../src/server/auth";
 import { reverse } from "../../../../src/http/urls";
 import { formatHumanDateTime, localNow } from "../../../../src/lib/time";
 
-export const metadata = { title: "Overview | Bschool Bridge" };
+export const metadata = { title: "Overview | Avviare CRM" };
 
 function activityIconAndColor(type: string): { icon: string; bg: string; color: string } {
   const t = (type || "").toUpperCase();
@@ -124,7 +124,7 @@ export default async function AdminHomePage() {
               </span>
             </h1>
             <p className="crm-hero-subtitle">
-              Bschool Bridge Admissions Counselling & Operations Hub
+              Avviare Educational Hub Admissions Counselling & Operations Hub
             </p>
             <div className="crm-hero-meta">
               <span className="crm-hero-badge">

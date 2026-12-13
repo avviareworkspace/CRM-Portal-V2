@@ -8,7 +8,7 @@ import { shown } from "../../_lib/access";
 import { counsellorContext } from "../_lib/owned";
 import { CrmCalendar } from "../_components/crm-calendar";
 
-export const metadata = { title: "My Dashboard | Bschool Bridge" };
+export const metadata = { title: "My Dashboard | Avviare CRM" };
 
 function activityIconAndColor(type: string): { icon: string; bg: string; color: string } {
   const t = (type || "").toUpperCase();

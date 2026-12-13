@@ -33,7 +33,7 @@ function rowHeaderScore(headers: string[]): number {
 
   const mapping = resolveImportColumnMapping(usable);
   let score = Object.keys(mapping).length;
-  if (mapping.fullName) score += 5;
+  if (mapping.name || mapping.fullName) score += 5;
   if (mapping.phone) score += 5;
   if (mapping.email) score += 1;
   return score;
@@ -55,7 +55,7 @@ export function detectHeaderRowIndex(rows: string[][], scanLimit = 15): number {
       bestIdx = i;
     }
     const mapping = resolveImportColumnMapping(labels);
-    if (mapping.fullName && mapping.phone && score >= 12) return i;
+    if ((mapping.name || mapping.fullName) && mapping.phone && score >= 12) return i;
   }
   return bestIdx;
 }

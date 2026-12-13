@@ -2,68 +2,71 @@ import { describe, expect, it } from "vitest";
 import { IMPORT_TEMPLATE_HEADERS, leadFromImportRow } from "./import.service";
 
 describe("lead import fields", () => {
-  it("uses website lead-form column names in the template", () => {
+  it("uses Avviare CRM column names in the template", () => {
     expect(IMPORT_TEMPLATE_HEADERS).toEqual([
-      "fullName",
-      "phone",
+      "name",
       "email",
-      "targetExam",
-      "percentile",
-      "city",
-      "workExperience",
-      "academicBackground",
-      "budget",
-      "specialization",
-      "college",
-      "notes",
-      "source",
+      "phone",
+      "alternate_phone",
+      "address",
+      "School Name",
+      "graduation_status",
+      "graduation_course",
+      "graduation_year",
+      "graduation_college",
+      "course_interested",
+      "industry",
     ]);
   });
 
-  it("maps website columns into lead fields", () => {
-    const modern = leadFromImportRow(
+  it("maps Avviare template columns into lead fields", () => {
+    const lead = leadFromImportRow(
       {
-        fullName: "Riya Sharma",
-        phone: "+919876543210",
+        name: "Riya Sharma",
         email: "riya@example.com",
-        targetExam: "CAT 2026",
-        percentile: "90-95",
-        city: "Delhi",
-        workExperience: "1–2 years",
-        academicBackground: "B.Com",
-        budget: "₹10–15 lakh",
-        specialization: "Marketing",
-        college: "FMS Delhi",
-        notes: "Evening callback",
-        source: "counseling_form",
+        phone: "+919876543210",
+        alternate_phone: "9876500000",
+        address: "Sector 62, Noida",
+        "School Name": "DPS Noida",
+        graduation_status: "YES",
+        graduation_course: "B.Com",
+        graduation_year: "2024",
+        graduation_college: "Delhi University",
+        course_interested: "MBA",
+        industry: "Education",
       },
       3,
       null,
     );
-    expect(modern.first_name).toBe("Riya");
-    expect(modern.last_name).toBe("Sharma");
-    expect(modern.phone).toBe("9876543210");
-    expect(modern.school_name).toBe("FMS Delhi");
-    expect(modern.course_interested).toBe("Marketing · CAT 2026");
-    expect(modern.city).toBe("Delhi");
-    expect(modern.source_campaign).toBe("counseling_form");
-    expect(String(modern.notes)).toContain("Evening callback");
-    expect(String(modern.notes)).toContain("Target exam: CAT 2026");
-    expect(String(modern.notes)).toContain("Percentile/score: 90-95");
-    expect(modern.source_id).toBe(3);
+    expect(lead.first_name).toBe("Riya");
+    expect(lead.last_name).toBe("Sharma");
+    expect(lead.phone).toBe("9876543210");
+    expect(lead.alternate_phone).toBe("9876500000");
+    expect(lead.school_name).toBe("DPS Noida");
+    expect(lead.graduation_status).toBe("YES");
+    expect(lead.is_graduated).toBe("YES");
+    expect(lead.graduation_course).toBe("B.Com");
+    expect(lead.graduation_year).toBe(2024);
+    expect(lead.graduation_college).toBe("Delhi University");
+    expect(lead.course_interested).toBe("MBA");
+    expect(lead.industry).toBe("Education");
+    expect(lead.source_id).toBe(3);
   });
 
-  it("still accepts legacy name / School Name columns", () => {
-    const legacy = leadFromImportRow(
-      { name: "Aman", phone: "9123456780", "School Name": "Legacy School", course_interested: "MBA" },
+  it("defaults graduation fields to Not Applicable when graduation_status is NO", () => {
+    const lead = leadFromImportRow(
+      { name: "Aman", phone: "9123456780", "School Name": "Legacy School", course_interested: "BBA", graduation_status: "NO" },
       1,
       9,
     );
-    expect(legacy.first_name).toBe("Aman");
-    expect(legacy.school_name).toBe("Legacy School");
-    expect(legacy.course_interested).toBe("MBA");
-    expect(legacy.assigned_counsellor_id).toBe(9);
-    expect(legacy.email).toContain("@example.com");
+    expect(lead.first_name).toBe("Aman");
+    expect(lead.school_name).toBe("Legacy School");
+    expect(lead.course_interested).toBe("BBA");
+    expect(lead.graduation_status).toBe("NO");
+    expect(lead.graduation_course).toBe("Not Applicable");
+    expect(lead.graduation_college).toBe("Not Applicable");
+    expect(lead.assigned_counsellor_id).toBe(9);
+    expect(lead.email).toContain("@example.com");
   });
 
   it("accepts human-readable similar column labels", () => {
@@ -72,8 +75,8 @@ describe("lead import fields", () => {
         "Full Name": "Priya Nair",
         "Mobile Number": "9000012345",
         "Email Address": "priya@example.com",
-        "Target Exam": "XAT 2026",
-        City: "Pune",
+        "Course Interested": "BCA",
+        City: "Noida",
       },
       5,
       null,
@@ -81,7 +84,7 @@ describe("lead import fields", () => {
     expect(lead.first_name).toBe("Priya");
     expect(lead.phone).toBe("9000012345");
     expect(lead.email).toBe("priya@example.com");
-    expect(lead.city).toBe("Pune");
-    expect(String(lead.notes)).toContain("Target exam: XAT 2026");
+    expect(lead.course_interested).toBe("BCA");
+    expect(lead.city).toBe("Noida");
   });
 });

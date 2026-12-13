@@ -17,7 +17,6 @@ import {
 } from "@/modules/activities/activity.service";
 import { evaluateConversionScore } from "@/modules/ai/ai.service";
 import { logLeadProfileChanges } from "@/modules/leads/field-history";
-import { parseLeadNoteMeta } from "@/modules/leads/lead.forms";
 import { logStatusChange } from "@/modules/leads/status-history";
 import { updateLead } from "@/modules/leads/lead.repository";
 import { LEAD_PRIORITIES, leadStatusChoices, nextActionChoices } from "@/modules/reference/reference.service";
@@ -28,14 +27,6 @@ import { myLeadsRedirectPath } from "../../_lib/my-leads-filters";
 import { ownedActivity, ownedLead } from "./owned";
 
 const QUICK_OUTCOME_NEEDS_FOLLOWUP = new Set(["Callback requested", "Interested", "Requested more information"]);
-
-const NOTE_META_ORDER = [
-  ["target_exam", "Target exam"],
-  ["percentile", "Percentile/score"],
-  ["work_experience", "Work experience"],
-  ["academic_background", "Academic background"],
-  ["budget", "Budget"],
-] as const;
 
 function safeReferer(referer: string | null, fallback: string) {
   if (!referer) return fallback;
@@ -119,19 +110,10 @@ export async function evaluateLeadScore(leadId: number) {
   redirect(reverse("lead_detail", lead.id));
 }
 
-/** Update freeform counsellor notes while preserving structured website meta lines. */
+/** Update freeform counsellor notes on the lead. */
 export async function updateLeadNotes(leadId: number, fd: FormData) {
   const { counsellor, lead } = await ownedLead(leadId);
-  const freeform = field(recordFromFormData(fd), "notes").trim();
-  const { meta } = parseLeadNoteMeta(lead.notes ?? "");
-  const noteLines = [
-    freeform,
-    ...NOTE_META_ORDER.map(([key, label]) => {
-      const value = (meta[key] ?? "").trim();
-      return value ? `${label}: ${value}` : "";
-    }),
-  ].filter(Boolean);
-  const nextNotes = noteLines.join("\n");
+  const nextNotes = field(recordFromFormData(fd), "notes").trim();
   try {
     await updateLead(lead.id, { notes: nextNotes });
     const updated = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });

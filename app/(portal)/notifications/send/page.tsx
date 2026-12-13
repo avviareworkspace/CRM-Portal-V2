@@ -8,13 +8,16 @@ import { CounsellorNotificationForm } from "@/modules/notifications/notification
 import { requireAdmin } from "@/server/actor";
 import { flash } from "@/server/flash";
 import { formInput, formMarkup, type FormState } from "@/server/form";
+import { readSearch, type SearchParams } from "@/server/request";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Send Notification" };
 
-export default async function SendNotificationPage() {
+export default async function SendNotificationPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireAdmin();
-  const form = await CounsellorNotificationForm.create();
+  const search = await readSearch(searchParams);
+  const preselected = search.counsellor && /^\d+$/.test(search.counsellor) ? Number(search.counsellor) : undefined;
+  const form = await CounsellorNotificationForm.create(preselected ? { initial: { counsellor: preselected } } : {});
 
   async function save(_state: FormState, fd: FormData): Promise<FormState> {
     "use server";
@@ -28,7 +31,7 @@ export default async function SendNotificationPage() {
       data: { counsellor_id: bound.cleaned_data.counsellor, message: bound.cleaned_data.message },
     });
     await flash("success", "Notification sent successfully!");
-    redirect(reverse("admin_home"));
+    redirect(reverse("admin_view_notifications"));
   }
 
   return (

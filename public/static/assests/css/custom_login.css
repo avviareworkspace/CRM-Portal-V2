@@ -1,8 +1,8 @@
 /* ==========================================================================
-   Bschool Bridge Admissions CRM - Modern Split Login Page Stylesheet
+   Avviare CRM - Modern Split Login Page Stylesheet
    Brand Colors:
    - Primary Deep Navy: #002855 / #091D3E
-   - Accent Honey Gold: #DE8B0E / #F59E0B
+   - Accent Green: #0B7200
    - Text & Borders: #1E293B / #CBD5E1
    ========================================================================== */
 
@@ -37,14 +37,15 @@ body.login-custom-body {
 .login-split-left {
   flex: 1.25;
   position: relative;
-  background: #002244 url('/static/assests/bschool_campus_bg.jpg') center center / cover no-repeat;
-  color: #ffffff;
+  background: #eef6ee url('/static/assests/bschool_campus_bg.jpg') center center / cover no-repeat;
+  color: #0f172a;
+  border-right: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-/* Dark architectural photo overlay with navy gradient */
+/* Light frosted architectural photo overlay so #0B7200 green accents stand out cleanly */
 .split-left-overlay {
   position: relative;
   z-index: 2;
@@ -54,9 +55,9 @@ body.login-custom-body {
   padding: 48px 56px 40px 56px;
   background: linear-gradient(
     135deg,
-    rgba(2, 18, 44, 0.92) 0%,
-    rgba(4, 24, 54, 0.86) 50%,
-    rgba(2, 14, 34, 0.94) 100%
+    rgba(244, 250, 244, 0.92) 0%,
+    rgba(235, 246, 237, 0.88) 50%,
+    rgba(248, 252, 248, 0.94) 100%
   );
   display: flex;
   flex-direction: column;
@@ -75,13 +76,18 @@ body.login-custom-body {
   font-size: 1.45rem;
   font-weight: 800;
   letter-spacing: 0.02em;
-  color: #ffffff;
+  color: #002855;
   line-height: 1.1;
   text-transform: uppercase;
 }
 
 .ad-kicker-badge {
-  color: #de8b0e;
+  display: inline-block;
+  background: #0B7200;
+  color: #ffffff;
+  padding: 6px 14px;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(11, 114, 0, 0.22);
 }
 
 .ad-batch-title {
@@ -90,7 +96,7 @@ body.login-custom-body {
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: -0.03em;
-  color: #ffffff;
+  color: #002855;
 }
 
 .ad-subhead {
@@ -98,7 +104,7 @@ body.login-custom-body {
   font-size: 1.35rem;
   font-weight: 600;
   line-height: 1.35;
-  color: #f1f5f9;
+  color: #1e293b;
 }
 
 .ad-description {
@@ -106,7 +112,7 @@ body.login-custom-body {
   max-width: 500px;
   font-size: 0.94rem;
   line-height: 1.6;
-  color: #cbd5e1;
+  color: #475569;
   font-weight: 400;
 }
 
@@ -129,14 +135,14 @@ body.login-custom-body {
   font-weight: 900;
   line-height: 0.95;
   letter-spacing: -0.03em;
-  color: #de8b0e;
+  color: #0B7200;
 }
 
 .ad-stat-big-label {
   margin-top: 8px;
   font-size: 1.05rem;
   font-weight: 700;
-  color: #ffffff;
+  color: #002855;
   letter-spacing: -0.01em;
 }
 
@@ -144,7 +150,7 @@ body.login-custom-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 1px solid rgba(0, 40, 85, 0.16);
   padding-left: 28px;
 }
 
@@ -157,19 +163,19 @@ body.login-custom-body {
 .ad-stat-value {
   font-size: 1.15rem;
   font-weight: 800;
-  color: #ffffff;
+  color: #002855;
 }
 
 .ad-stat-tag {
   font-size: 0.9rem;
-  color: #94a3b8;
+  color: #475569;
   font-weight: 500;
 }
 
 .ad-support-highlight {
   margin: 0 0 28px 0;
   font-size: 0.9rem;
-  color: #94a3b8;
+  color: #475569;
   font-weight: 400;
 }
 
@@ -239,7 +245,7 @@ body.login-custom-body {
 }
 
 .text-highlight-gold {
-  color: #de8b0e;
+  color: #0B7200;
 }
 
 .login-welcome-desc {
@@ -438,7 +444,7 @@ body.login-custom-body {
 }
 
 .forgot-password-anchor:hover {
-  color: #de8b0e;
+  color: #0B7200;
   text-decoration: underline;
 }
 
@@ -651,7 +657,7 @@ body.login-custom-body {
 }
 
 .auth-back-link:hover {
-  color: #de8b0e;
+  color: #0B7200;
   text-decoration: underline;
 }
 

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { PostButton } from "@/components/client-form";
 import { PageHeader } from "@/components/ui";
-import { reverse } from "@/http/urls";
+import { reverse, withQuery } from "@/http/urls";
 import { LIST_PAGE_SIZE, paginate } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 import { formatDjango } from "@/lib/time";
+import { parseAdminNotification } from "@/modules/notifications/coordination";
 import { deleteAdminNotificationById } from "@/modules/notifications/delete-notifications";
 import { requireAdmin } from "@/server/actor";
 import { readSearch, type SearchParams } from "@/server/request";
@@ -61,39 +62,74 @@ export default async function AdminNotificationsPage({ searchParams }: { searchP
                 </div>
               ) : (
                 <div className="crm-activity-list">
-                  {notifications.map((notification) => (
-                    <div key={notification.id} className="crm-activity-item">
-                      <div className="crm-activity-icon" style={{ background: "#eff6ff", color: "#3157E8" }}>
-                        <i className="fas fa-info" />
-                      </div>
-                      <div className="crm-activity-item-main">
-                        <div className="crm-activity-item-top">
-                          <div style={{ minWidth: 0 }}>
-                            <div className="d-flex align-items-center flex-wrap" style={{ gap: "0.4rem" }}>
-                              <span className="crm-activity-lead" style={{ cursor: "default" }}>
-                                System notification
-                              </span>
-                              <span style={{ fontSize: "0.7rem", color: "#94a3b8", fontWeight: 500 }}>
-                                {formatDjango(notification.created_at, "M d, Y H:i")}
-                              </span>
+                  {notifications.map((notification) => {
+                    const parsed = parseAdminNotification(notification.message);
+                    return (
+                      <div key={notification.id} className="crm-activity-item">
+                        <div
+                          className="crm-activity-icon"
+                          style={
+                            parsed.isCoordination
+                              ? { background: "#f0fdf4", color: "#0B7200" }
+                              : { background: "#eff6ff", color: "#3157E8" }
+                          }
+                        >
+                          <i className={parsed.isCoordination ? "fas fa-comments" : "fas fa-info"} />
+                        </div>
+                        <div className="crm-activity-item-main">
+                          <div className="crm-activity-item-top">
+                            <div style={{ minWidth: 0 }}>
+                              <div className="d-flex align-items-center flex-wrap" style={{ gap: "0.4rem" }}>
+                                <span className="crm-activity-lead" style={{ cursor: "default" }}>
+                                  {parsed.isCoordination
+                                    ? `${parsed.counsellorName}${parsed.employeeId ? ` (${parsed.employeeId})` : ""}`
+                                    : "System notification"}
+                                </span>
+                                {parsed.isCoordination && parsed.topic ? (
+                                  <span className="badge badge-light border">{parsed.topic}</span>
+                                ) : null}
+                                {parsed.leadCode ? (
+                                  <span className="badge badge-info">
+                                    {parsed.leadCode}
+                                    {parsed.leadName ? ` · ${parsed.leadName}` : ""}
+                                  </span>
+                                ) : null}
+                                <span style={{ fontSize: "0.7rem", color: "#94a3b8", fontWeight: 500 }}>
+                                  {formatDjango(notification.created_at, "M d, Y H:i")}
+                                </span>
+                              </div>
+                              <div className="crm-notification-body" title={parsed.body}>
+                                {parsed.body}
+                              </div>
                             </div>
-                            <div className="crm-notification-body" title={notification.message}>
-                              {notification.message}
+                            <div className="crm-activity-actions">
+                              {parsed.leadId ? (
+                                <Link className="btn btn-sm btn-outline-primary" href={reverse("admin_view_lead", parsed.leadId)}>
+                                  Open Lead
+                                </Link>
+                              ) : null}
+                              {parsed.counsellorId ? (
+                                <Link
+                                  className="btn btn-sm text-white"
+                                  style={{ background: "#0B7200", borderColor: "#0B7200" }}
+                                  href={withQuery(reverse("send_counsellor_notification"), { counsellor: parsed.counsellorId })}
+                                >
+                                  Reply
+                                </Link>
+                              ) : null}
+                              <PostButton
+                                action={remove.bind(null, notification.id)}
+                                className="btn btn-sm btn-outline-danger"
+                                confirm="Delete this notification?"
+                              >
+                                Delete
+                              </PostButton>
                             </div>
-                          </div>
-                          <div className="crm-activity-actions">
-                            <PostButton
-                              action={remove.bind(null, notification.id)}
-                              className="btn btn-sm btn-outline-danger"
-                              confirm="Delete this notification?"
-                            >
-                              Delete
-                            </PostButton>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
               {notifications.has_other_pages ? (
