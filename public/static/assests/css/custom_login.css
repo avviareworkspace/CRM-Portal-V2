@@ -37,7 +37,7 @@ body.login-custom-body {
 .login-split-left {
   flex: 1.25;
   position: relative;
-  background: #eef6ee url('/static/assests/bschool_campus_bg.jpg') center center / cover no-repeat;
+  background: #eef6ee url('/static/assests/campus_bg.jpg') center center / cover no-repeat;
   color: #0f172a;
   border-right: 1px solid #e2e8f0;
   display: flex;

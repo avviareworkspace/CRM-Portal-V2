@@ -117,22 +117,6 @@ function normalizeAssociate(raw: unknown): AvviareAssociatePayload | null {
   };
 }
 
-export function isBschoolSpecificPayload(data: Record<string, unknown>): boolean {
-  return Boolean(
-    str(data.targetExam) ||
-      str(data.target_exam) ||
-      str(data.percentile) ||
-      str(data.score_band) ||
-      str(data.exam_percentile) ||
-      str(data.workExperience) ||
-      str(data.work_experience) ||
-      str(data.academicBackground) ||
-      str(data.academic_background) ||
-      str(data.budget) ||
-      str(data.specialization),
-  );
-}
-
 export function normalizeAvviareWebsiteLead(data: Record<string, unknown>) {
   const phoneRaw = firstStr(data.phone, data.mobile, data.phone_number, data.contact_number);
   const altRaw = firstStr(data.alternatePhone, data.alternate_phone, data.alt_phone);

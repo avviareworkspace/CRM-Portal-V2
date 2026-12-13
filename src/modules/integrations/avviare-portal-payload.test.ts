@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   isAvviarePortalPayload,
-  isBschoolSpecificPayload,
   normalizeAvviarePortalPayload,
   normalizeAvviareWebsiteLead,
 } from "./avviare-portal-payload";
@@ -61,7 +60,6 @@ describe("Avviare portal & main website webhook payloads", () => {
       message: "Looking for 2026 admission details",
     };
     expect(isAvviarePortalPayload(raw)).toBe(false);
-    expect(isBschoolSpecificPayload(raw)).toBe(false);
     const lead = normalizeAvviareWebsiteLead(raw);
     expect(lead.full_name).toBe("Karan Malhotra");
     expect(lead.phone).toBe("9876512345");

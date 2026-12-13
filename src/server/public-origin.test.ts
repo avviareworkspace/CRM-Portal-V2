@@ -29,9 +29,9 @@ describe("publicOrigin", () => {
   });
 
   it("prefers SITE_URL over a 0.0.0.0 request URL", async () => {
-    state.siteUrl = "https://crm.bschoolbridge.com";
+    state.siteUrl = "https://crm.avviareeducations.org";
     const { publicOrigin } = await import("./request");
-    expect(publicOrigin(new Request("http://0.0.0.0:3000/doLogin/"))).toBe("https://crm.bschoolbridge.com");
+    expect(publicOrigin(new Request("http://0.0.0.0:3000/doLogin/"))).toBe("https://crm.avviareeducations.org");
   });
 
   it("uses x-forwarded host/proto when SITE_URL is unset", async () => {
@@ -40,12 +40,12 @@ describe("publicOrigin", () => {
       publicOrigin(
         new Request("http://0.0.0.0:3000/doLogin/", {
           headers: {
-            "x-forwarded-host": "crm.bschoolbridge.com",
+            "x-forwarded-host": "crm.avviareeducations.org",
             "x-forwarded-proto": "https",
           },
         }),
       ),
-    ).toBe("https://crm.bschoolbridge.com");
+    ).toBe("https://crm.avviareeducations.org");
   });
 
   it("rewrites bind-all hosts to 127.0.0.1 as a last resort", async () => {

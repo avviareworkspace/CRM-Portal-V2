@@ -102,7 +102,7 @@ async function main() {
     academicBackground: "Engineering",
     budget: "₹10–15 lakh",
     specialization: "Marketing",
-    college: "Sample Bschool",
+    schoolName: "DPS Noida",
   };
   r = await http("/integrations/leads/webhook/", {
     method: "POST",
@@ -113,7 +113,7 @@ async function main() {
     body: JSON.stringify(fullPayload),
   });
   const createdOk = r.status === 200 && r.json?.ok === true;
-  record("Webhook accepts full Bschool payload", createdOk, `status=${r.status} body=${JSON.stringify(r.json)}`);
+  record("Webhook accepts full Avviare payload", createdOk, `status=${r.status} body=${JSON.stringify(r.json)}`);
 
   const updatePayload = {
     id: "prodcheck_web_002",
