@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PostButton } from "@/components/client-form";
 import { Card, Empty, PriorityBadge, StatusBadge } from "@/components/ui";
 import { PortalTimeline } from "@/components/portal-timeline";
+import { field } from "@/http/params";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
+import { updateLead } from "@/modules/leads/lead.repository";
 import { statusHistory } from "@/modules/leads/status-history";
 import { fullName, presentActivity, presentAll, presentBusiness, presentLead } from "@/modules/presenters";
+import { counsellorOptions } from "@/modules/users/user-options";
 import { requireAdmin } from "@/server/actor";
+import { flash } from "@/server/flash";
+import { recordFromFormData } from "@/server/form";
 import { requiredId } from "@/server/request";
 import { formatDay, formatStamp, presentedString, routeLabel, truncateChars } from "../../format";
 import { deleteLeadActivity } from "../../mutations";
@@ -20,6 +25,23 @@ function businessBadge(status: string) {
   return <span className={`badge badge-${color}`}>{label}</span>;
 }
 
+async function assignSingleLead(leadId: number, fd: FormData) {
+  "use server";
+  await requireAdmin();
+  const raw = field(recordFromFormData(fd), "counsellor_id");
+  const nextId = raw && /^\d+$/.test(raw) ? Number(raw) : null;
+  const current = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true, assigned_counsellor_id: true } });
+  if (!current) notFound();
+  await updateLead(leadId, {
+    assigned_counsellor_id: nextId,
+    ...(current.assigned_counsellor_id && current.assigned_counsellor_id !== nextId
+      ? { previous_counsellor_id: current.assigned_counsellor_id }
+      : {}),
+  });
+  await flash("success", nextId ? "Lead assigned to counsellor." : "Lead unassigned.");
+  redirect(reverse("admin_view_lead", leadId));
+}
+
 export default async function ViewLeadPage({ params }: { params: Promise<{ lead_id: string }> }) {
   const leadId = requiredId((await params).lead_id);
   const user = await requireAdmin();
@@ -28,7 +50,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     include: { assigned_counsellor: { include: { admin: true } }, source: true, admission_associate: true },
   });
   if (!lead) notFound();
-  const [activities, business, history] = await Promise.all([
+  const [activities, business, history, counsellors] = await Promise.all([
     prisma.leadActivity.findMany({
       where: { lead_id: leadId },
       include: { counsellor: { include: { admin: true } }, logged_by_admin: true },
@@ -36,6 +58,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     }),
     prisma.business.findFirst({ where: { lead_id: leadId }, orderBy: { id: "asc" } }),
     statusHistory(leadId),
+    counsellorOptions(),
   ]);
   presentLead(lead);
   presentAll(activities, (activity) => presentActivity(activity));
@@ -177,7 +200,30 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                   <tbody>
                     <tr>
                       <td><strong>Assigned Counsellor:</strong></td>
-                      <td>{lead.assigned_counsellor ? fullName(lead.assigned_counsellor.admin) : <span className="text-muted">Not assigned</span>}</td>
+                      <td>
+                        <div className="mb-1">
+                          {lead.assigned_counsellor ? fullName(lead.assigned_counsellor.admin) : <span className="text-muted">Not assigned</span>}
+                        </div>
+                        <form action={assignSingleLead.bind(null, lead.id)} className="d-flex align-items-center flex-wrap" style={{ gap: "0.4rem" }}>
+                          <select
+                            name="counsellor_id"
+                            aria-label="Assign counsellor"
+                            className="form-control form-control-sm"
+                            style={{ width: "auto", minWidth: "180px" }}
+                            defaultValue={lead.assigned_counsellor_id ? String(lead.assigned_counsellor_id) : ""}
+                          >
+                            <option value="">Unassigned</option>
+                            {counsellors.map((c) => (
+                              <option key={c.id} value={String(c.id)}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="submit" className="btn btn-sm text-white" style={{ background: "#0B7200", borderColor: "#0B7200" }}>
+                            {lead.assigned_counsellor_id ? "Reassign" : "Assign"}
+                          </button>
+                        </form>
+                      </td>
                     </tr>
                     <tr><td><strong>Lead Source:</strong></td><td>{lead.source.name}</td></tr>
                     <tr>
