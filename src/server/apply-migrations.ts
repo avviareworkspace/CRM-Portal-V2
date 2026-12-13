@@ -105,3 +105,61 @@ export async function applyPendingMigrations(): Promise<void> {
     );
   }
 }
+
+/**
+ * On hosts without SSH/terminal (e.g. Hostinger):
+ * 1. Seed default lead statuses / activity types when the DB is empty.
+ * 2. Create the initial superadmin from BOOTSTRAP_ADMIN_EMAIL + BOOTSTRAP_ADMIN_PASSWORD
+ *    when zero admins exist.
+ */
+export async function ensureBootstrapData(): Promise<void> {
+  if (!process.env.DATABASE_URL?.trim()) return;
+  try {
+    const { prisma } = await import("../lib/prisma");
+    const statusCount = await prisma.leadStatus.count();
+    if (statusCount === 0) {
+      const { seedReferenceData } = await import("../modules/reference/seeds");
+      const created = await seedReferenceData();
+      logger.info({ created }, "Seeded initial reference data on boot");
+    }
+
+    const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+    const password = process.env.BOOTSTRAP_ADMIN_PASSWORD?.trim();
+    if (!email || !password) return;
+
+    const existingAdmins = await prisma.user.count({ where: { user_type: "1" } });
+    if (existingAdmins > 0) return;
+
+    const { hashPassword } = await import("../lib/password");
+    const passwordHash = await hashPassword(password);
+    const firstName = process.env.BOOTSTRAP_ADMIN_FIRST_NAME?.trim() || "Admin";
+    const lastName = process.env.BOOTSTRAP_ADMIN_LAST_NAME?.trim() || "";
+
+    await prisma.user.create({
+      data: {
+        email,
+        password: passwordHash,
+        first_name: firstName,
+        last_name: lastName,
+        user_type: "1",
+        is_superuser: true,
+        is_staff: true,
+        is_active: true,
+        address: "",
+        fcm_token: "",
+        admin_profile: {
+          create: {
+            is_superadmin: true,
+            can_delete: true,
+            can_view_performance: true,
+            can_view_counsellor_work: true,
+            can_manage_settings: true,
+          },
+        },
+      },
+    });
+    logger.info({ email }, "Created initial bootstrap superadmin");
+  } catch (err) {
+    logger.error({ err: err instanceof Error ? err.message : String(err) }, "Bootstrap data check failed");
+  }
+}
