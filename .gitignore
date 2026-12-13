@@ -10,4 +10,10 @@ media/
 !.env.example
 *.log
 .DS_Store
+Thumbs.db
 *.tsbuildinfo
+.cursor/
+.github/
+AGENTS.md
+.vscode/
+.idea/
