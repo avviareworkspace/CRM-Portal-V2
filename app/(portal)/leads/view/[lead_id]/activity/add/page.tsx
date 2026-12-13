@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { unstable_rethrow, notFound, redirect } from "next/navigation";
 import { ActivityFormSection } from "@/components/activity-form-section";
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, PriorityBadge, StatusBadge } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
 import { LeadActivityForm } from "@/modules/activities/activity.form";
@@ -78,24 +78,49 @@ export default async function AddLeadActivityPage({ params }: { params: Promise<
   });
 
   return (
-    <>
-      <PageHeader title={`Add Activity — ${lead.first_name} ${lead.last_name}`} />
-      <section className="content">
-        <div className="container-fluid">
-          <div className="alert alert-info">
-            This activity will be recorded under <strong>{fullName(counsellor.admin)}</strong> (assigned counsellor for this lead).
+    <div className="crm-lead-page">
+      <header className="crm-lead-header">
+        <div className="crm-lead-header-top">
+          <div>
+            <div className="crm-lead-id">{lead.lead_id} · Log Activity</div>
+            <h1>{lead.first_name} {lead.last_name}</h1>
+            <div className="crm-lead-header-meta">
+              <StatusBadge code={lead.status} />
+              <PriorityBadge code={lead.priority} />
+              <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                Counsellor: {fullName(counsellor.admin)}
+              </span>
+              {previous?.completed_date ? (
+                <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                  Previous activity: {formatStamp(previous.completed_date)}
+                </span>
+              ) : null}
+            </div>
           </div>
-          <Card title={`Add Activity — ${lead.first_name} ${lead.last_name}`}>
-            <p>
-              Previous activity: {previous?.completed_date ? formatStamp(previous.completed_date) : <span className="text-muted">None</span>}
-            </p>
-            <ActivityFormSection action={save} markup={activityFormMarkup(form)} submitLabel="Save activity" />
-            <Link href={reverse("admin_view_lead", lead.id)} className="btn btn-secondary mt-3">
-              Cancel
+          <div className="crm-lead-actions">
+            <Link href={reverse("admin_view_lead", lead.id)} className="btn btn-sm btn-light">
+              <i className="fas fa-arrow-left mr-1" /> Back to lead
             </Link>
-          </Card>
+          </div>
         </div>
-      </section>
-    </>
+      </header>
+
+      <div className="crm-card">
+        <div className="crm-card-header">
+          <h3 className="crm-card-title">
+            <i className="fas fa-clipboard-check mr-2 text-success" />
+            Add Activity for {fullName(counsellor.admin)}
+          </h3>
+        </div>
+        <div className="crm-card-body">
+          <ActivityFormSection
+            action={save}
+            markup={activityFormMarkup(form)}
+            submitLabel="Save activity"
+            cancelHref={reverse("admin_view_lead", lead.id)}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import type { FormState } from "../server/form";
 
@@ -20,6 +21,8 @@ function syncActivityFormUi(root: HTMLElement) {
   const nextFields = root.querySelector<HTMLElement>("#next-action-fields");
   const otherWrap = root.querySelector<HTMLElement>("#outcome-other-wrap");
   const completed = root.querySelector<HTMLInputElement>("#id_is_completed");
+  const scheduledWrap = root.querySelector<HTMLElement>("#scheduled-date-wrap");
+  const scheduledDate = root.querySelector<HTMLInputElement>("#id_scheduled_date");
   const followupDate = root.querySelector<HTMLInputElement>("#id_followup_date");
   const nextAction = root.querySelector<HTMLSelectElement>("#id_next_action");
   const yesRadio = root.querySelector<HTMLInputElement>('input[name="has_next_action"][value="yes"]');
@@ -47,6 +50,12 @@ function syncActivityFormUi(root: HTMLElement) {
       completed.disabled = false;
     }
   }
+  const showScheduled = Boolean(completed && !completed.checked && !showNext);
+  if (scheduledWrap) {
+    scheduledWrap.hidden = !showScheduled;
+    scheduledWrap.style.display = showScheduled ? "block" : "none";
+  }
+  if (scheduledDate) scheduledDate.required = showScheduled;
   if (followupDate) followupDate.required = Boolean(showNext);
   if (nextAction) nextAction.required = Boolean(showNext);
 
@@ -86,11 +95,13 @@ export function ActivityClientForm({
   action,
   markup,
   submitLabel,
+  cancelHref,
   extra,
 }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   markup: string;
   submitLabel: string;
+  cancelHref?: string;
   extra?: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
@@ -170,13 +181,20 @@ export function ActivityClientForm({
   }, [html]);
 
   return (
-    <form action={formAction} encType="multipart/form-data" id="lead-activity-form">
+    <form action={formAction} encType="multipart/form-data" id="lead-activity-form" className="crm-activity-form-shell">
       <fieldset disabled={pending} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <div ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
         {extra}
-        <button className="btn btn-primary" type="submit">
-          {pending ? "Saving…" : submitLabel}
-        </button>
+        <div className="crm-activity-form-actions">
+          <button className="btn btn-primary" type="submit">
+            <i className="fas fa-check mr-1" /> {pending ? "Saving…" : submitLabel}
+          </button>
+          {cancelHref ? (
+            <Link href={cancelHref} className="btn btn-outline-secondary">
+              Cancel
+            </Link>
+          ) : null}
+        </div>
       </fieldset>
     </form>
   );

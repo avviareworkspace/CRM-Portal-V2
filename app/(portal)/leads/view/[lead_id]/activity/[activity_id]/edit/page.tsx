@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { unstable_rethrow, notFound, redirect } from "next/navigation";
 import { ActivityFormSection } from "@/components/activity-form-section";
-import { Card, PageHeader } from "@/components/ui";
+import { PriorityBadge, StatusBadge } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
 import { LeadActivityForm } from "@/modules/activities/activity.form";
@@ -61,23 +61,52 @@ export default async function EditLeadActivityPage({
   const form = await LeadActivityForm.create({ instance: activity });
   const loggerName = presentedString(activity, "admin_logger_name");
   return (
-    <>
-      <PageHeader title={`Edit Activity — ${lead.first_name} ${lead.last_name}`} />
-      <section className="content">
-        <div className="container-fluid">
-          <div className="alert alert-info">
-            Counsellor: <strong>{fullName(activity.counsellor.admin)}</strong>
-            {loggerName ? <> · Logged by admin: <strong>{loggerName}</strong></> : null}
-            {" "}· Added {formatStamp(activity.completed_date)}
+    <div className="crm-lead-page">
+      <header className="crm-lead-header">
+        <div className="crm-lead-header-top">
+          <div>
+            <div className="crm-lead-id">{lead.lead_id} · Edit Activity</div>
+            <h1>{lead.first_name} {lead.last_name}</h1>
+            <div className="crm-lead-header-meta">
+              <StatusBadge code={lead.status} />
+              <PriorityBadge code={lead.priority} />
+              <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                Counsellor: {fullName(activity.counsellor.admin)}
+              </span>
+              {loggerName ? (
+                <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                  Logged by admin: {loggerName}
+                </span>
+              ) : null}
+              <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                Added {formatStamp(activity.completed_date)}
+              </span>
+            </div>
           </div>
-          <Card title={`Edit Activity — ${lead.first_name} ${lead.last_name}`}>
-            <ActivityFormSection action={save} markup={activityFormMarkup(form)} submitLabel="Update activity" />
-            <Link href={reverse("admin_view_lead", lead.id)} className="btn btn-secondary mt-3">
-              Cancel
+          <div className="crm-lead-actions">
+            <Link href={reverse("admin_view_lead", lead.id)} className="btn btn-sm btn-light">
+              <i className="fas fa-arrow-left mr-1" /> Back to lead
             </Link>
-          </Card>
+          </div>
         </div>
-      </section>
-    </>
+      </header>
+
+      <div className="crm-card">
+        <div className="crm-card-header">
+          <h3 className="crm-card-title">
+            <i className="fas fa-edit mr-2 text-success" />
+            Edit Activity — {activity.subject}
+          </h3>
+        </div>
+        <div className="crm-card-body">
+          <ActivityFormSection
+            action={save}
+            markup={activityFormMarkup(form)}
+            submitLabel="Update activity"
+            cancelHref={reverse("admin_view_lead", lead.id)}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

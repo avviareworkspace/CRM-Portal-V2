@@ -16,8 +16,8 @@ import { presentLead } from "@/modules/presenters";
 import { formInput, recordFromFormData, type FormState } from "@/server/form";
 import { flash } from "@/server/flash";
 import { readSearch, requiredId, type SearchParams } from "@/server/request";
-import { Card, PageHeader } from "@/components/ui";
 import { ActivityFormSection } from "@/components/activity-form-section";
+import { PriorityBadge, StatusBadge } from "@/components/ui";
 import { activityFormMarkup } from "@/modules/activities/activity-form-markup";
 import { fail } from "../../../../../_lib/access";
 import { myLeadFiltersFrom, myLeadsRedirectPath } from "../../../../../_lib/my-leads-filters";
@@ -46,7 +46,8 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
     });
     await maybeFreezeForActivityBurst(counsellor.id);
     await applyActivityToLead(lead, activity.outcome, {
-      touchContact: true,
+      touchContact: activity.is_completed,
+      isCompleted: activity.is_completed,
       followupDate: form.hasNextAction() ? form.cleaned_data.followup_date : null,
     });
     if (form.hasNextAction() && form.cleaned_data.followup_date) {
@@ -94,24 +95,49 @@ export default async function AddActivityPage({
   const filters = myLeadFiltersFrom(query);
 
   return (
-    <>
-      <PageHeader title="Add Activity">
-        <Link className="btn btn-sm btn-secondary" href={reverse("lead_detail", lead.id)}>Back to lead</Link>
-      </PageHeader>
-      <section className="content">
-        <div className="container-fluid">
-          <Card title={`Add activity — ${lead.first_name} ${lead.last_name}`}>
-            {previous?.completed_date ? <p className="text-muted">Previous activity: {formatDjango(previous.completed_date, "M d, Y H:i")}</p> : null}
-            {frozen ? <div className="alert alert-danger">{counsellorActivityFrozenMessage()}</div> : null}
-            <ActivityFormSection
-              action={save.bind(null, lead.id)}
-              markup={activityFormMarkup(blank)}
-              submitLabel="Save"
-              extra={Object.entries(filters).map(([key, value]) => value ? <input key={key} type="hidden" name={key} value={value} /> : null)}
-            />
-          </Card>
+    <div className="crm-lead-page">
+      <header className="crm-lead-header">
+        <div className="crm-lead-header-top">
+          <div>
+            <div className="crm-lead-id">{lead.lead_id} · Log Activity</div>
+            <h1>{lead.first_name} {lead.last_name}</h1>
+            <div className="crm-lead-header-meta">
+              <StatusBadge code={lead.status} />
+              <PriorityBadge code={lead.priority} />
+              {previous?.completed_date ? (
+                <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                  Previous activity: {formatDjango(previous.completed_date, "M d, Y H:i")}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="crm-lead-actions">
+            <Link className="btn btn-sm btn-light" href={reverse("lead_detail", lead.id)}>
+              <i className="fas fa-arrow-left mr-1" /> Back to lead
+            </Link>
+          </div>
         </div>
-      </section>
-    </>
+      </header>
+
+      {frozen ? <div className="alert alert-danger">{counsellorActivityFrozenMessage()}</div> : null}
+
+      <div className="crm-card">
+        <div className="crm-card-header">
+          <h3 className="crm-card-title">
+            <i className="fas fa-clipboard-check mr-2 text-success" />
+            Add Activity
+          </h3>
+        </div>
+        <div className="crm-card-body">
+          <ActivityFormSection
+            action={save.bind(null, lead.id)}
+            markup={activityFormMarkup(blank)}
+            submitLabel="Save activity"
+            cancelHref={reverse("lead_detail", lead.id)}
+            extra={Object.entries(filters).map(([key, value]) => value ? <input key={key} type="hidden" name={key} value={value} /> : null)}
+          />
+        </div>
+      </div>
+    </div>
   );
 }

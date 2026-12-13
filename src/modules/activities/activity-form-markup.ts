@@ -22,23 +22,38 @@ export function activityFormMarkup(form: Form): string {
   if (nonField) parts.push(nonField);
   for (const hidden of form.hidden_fields) parts.push(hidden.html());
 
+  const topGrid = ["activity_type", "subject"]
+    .map((name) => byName.get(name))
+    .filter((bound): bound is BoundField => Boolean(bound));
+  if (topGrid.length) {
+    parts.push(`<div class="crm-activity-form-grid">${topGrid.map((bound) => fieldGroup(bound)).join("")}</div>`);
+  }
+
   const order = [
-    "activity_type",
-    "subject",
     "description",
-    "scheduled_date",
     "duration",
     "is_completed",
+    "scheduled_date",
     "outcome_preset",
   ];
   for (const name of order) {
     const bound = byName.get(name);
-    if (bound) parts.push(fieldGroup(bound));
+    if (!bound) continue;
+    if (name === "scheduled_date") {
+      const completedBound = byName.get("is_completed");
+      const isCompleted = completedBound ? Boolean(completedBound.value) : true;
+      const showScheduled = !isCompleted || bound.errors.length > 0;
+      parts.push(
+        `<div id="scheduled-date-wrap" class="activity-scheduled-wrap"${showScheduled ? "" : ' hidden style="display:none;"'}>${fieldGroup(bound)}</div>`,
+      );
+      continue;
+    }
+    parts.push(fieldGroup(bound));
   }
 
   const outcomeOther = byName.get("outcome_other");
   if (outcomeOther) {
-    parts.push(`<div id="outcome-other-wrap" style="display:none;">${fieldGroup(outcomeOther)}</div>`);
+    parts.push(`<div id="outcome-other-wrap" class="activity-outcome-other-wrap" style="display:none;">${fieldGroup(outcomeOther)}</div>`);
   }
 
   const hasNext = byName.get("has_next_action");
@@ -59,6 +74,8 @@ export function activityFormMarkup(form: Form): string {
 
   // Any remaining visible fields (forward-compatible).
   const rendered = new Set([
+    "activity_type",
+    "subject",
     ...order,
     "outcome_other",
     "has_next_action",

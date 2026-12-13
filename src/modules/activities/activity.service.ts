@@ -106,17 +106,25 @@ export async function createPendingFollowup(
 export async function applyActivityToLead(
   lead: { id: number; status: string },
   outcome: string,
-  options: { touchContact: boolean; followupDate: Date | null },
+  options: { touchContact: boolean; followupDate: Date | null; isCompleted?: boolean },
 ) {
+  if (options.isCompleted === false) return;
   const data: Prisma.LeadUncheckedUpdateInput = { status: statusAfterOutcome(lead.status, outcome) };
   if (options.touchContact) data.last_contact_date = new Date();
   if (options.followupDate && outcome.trim() === OUTCOME_VISIT_SCHEDULED) data.next_follow_up = options.followupDate;
   await updateLead(lead.id, data);
 }
 
-/** Saving an existing activity stamps `edited_at`, like LeadActivity.save() did for updates. */
-export function updateActivity(id: number, data: Prisma.LeadActivityUncheckedUpdateInput, db: Db = prisma) {
-  return db.leadActivity.update({ where: { id }, data: { ...data, edited_at: new Date() } });
+/** Saving an existing activity stamps `edited_at`, and stamps `completed_date` when marked completed. */
+export async function updateActivity(id: number, data: Prisma.LeadActivityUncheckedUpdateInput, db: Db = prisma) {
+  const nextData: Prisma.LeadActivityUncheckedUpdateInput = { ...data, edited_at: new Date() };
+  if (data.is_completed === true && data.completed_date === undefined) {
+    const existing = await db.leadActivity.findUnique({ where: { id }, select: { is_completed: true } });
+    if (existing && !existing.is_completed) {
+      nextData.completed_date = new Date();
+    }
+  }
+  return db.leadActivity.update({ where: { id }, data: nextData });
 }
 
 // ── Burst freeze ─────────────────────────────────────────────────────────────

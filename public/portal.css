@@ -1532,4 +1532,50 @@
                 break-inside: avoid;
             }
         }
+        /* Avviare Lead Activity Form */
+        .crm-activity-form-shell .form-group > label {
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: #1e293b;
+            margin-bottom: 0.35rem;
+        }
+        .crm-activity-form-shell .form-control:focus {
+            border-color: #0B7200;
+            box-shadow: 0 0 0 0.18rem rgba(11, 114, 0, 0.14);
+        }
+        .crm-activity-form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 1.25rem;
+        }
+        @media (max-width: 768px) {
+            .crm-activity-form-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .activity-next-action-fields,
+        .activity-scheduled-wrap,
+        .activity-outcome-other-wrap {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-left: 3px solid #0B7200;
+            border-radius: 8px;
+            padding: 1rem 1.15rem 0.25rem;
+            margin-bottom: 1rem;
+        }
+        .crm-activity-form-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.65rem;
+            padding-top: 0.85rem;
+            margin-top: 0.5rem;
+            border-top: 1px solid #e2e8f0;
+        }
+        .crm-activity-form-actions .btn {
+            border-radius: 7px;
+            font-weight: 600;
+            padding: 0.48rem 1.1rem;
+        }
+
 

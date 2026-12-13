@@ -13,6 +13,17 @@ const PUBLIC = [
 
 const NO_STORE = "private, no-store, max-age=0, must-revalidate";
 
+function applySecurityHeaders(response: NextResponse, policy: string) {
+  response.headers.set("Content-Security-Policy", policy);
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  const useHttps =
+    process.env.NODE_ENV === "production" &&
+    (process.env.USE_HTTPS === "true" || (process.env.SITE_URL || process.env.DJANGO_SITE_URL || "").trim().startsWith("https://"));
+  if (useHttps) {
+    response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+}
+
 function allowedHost(host: string): boolean {
   if (process.env.NODE_ENV !== "production") return true;
   const raw = process.env.ALLOWED_HOSTS || process.env.DJANGO_ALLOWED_HOSTS || "";
@@ -75,13 +86,13 @@ export function proxy(request: NextRequest) {
   const isPublic = PUBLIC.some((re) => re.test(pathname));
   if (!isPublic && !request.cookies.get("sessionid")) {
     const redirect = NextResponse.redirect(publicLoginUrl(request));
-    redirect.headers.set("Content-Security-Policy", policy);
+    applySecurityHeaders(redirect, policy);
     redirect.headers.set("Cache-Control", NO_STORE);
     return redirect;
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.headers.set("Content-Security-Policy", policy);
+  applySecurityHeaders(response, policy);
   // Never let Hostinger/CDN cache authenticated HTML as a logged-out login redirect.
   if (!isPublic) {
     response.headers.set("Cache-Control", NO_STORE);

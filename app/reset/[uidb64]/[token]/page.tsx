@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { logger } from "../../../../src/lib/logger";
 import { hashPassword } from "../../../../src/lib/password";
 import { prisma } from "../../../../src/lib/prisma";
-import { cache } from "../../../../src/lib/cache";
-import { isExtraWeak } from "../../../../src/modules/auth/password-policy";
+import { validatePassword } from "../../../../src/modules/auth/password-policy";
 import { checkResetToken, decodeUid } from "../../../../src/modules/auth/reset-tokens";
 import { flash, peekFlash } from "../../../../src/server/flash";
+import { clearRateLimit, formatFreezeTime, isRateLimited, rateLimitKey, recordRateLimitHit } from "../../../../src/server/rate-limit";
 import { clientIp } from "../../../../src/server/request";
 import { BodyClass } from "../../../../src/components/client-form";
 import { PlatformShowcaseLeft } from "../../../../src/components/login-view";
@@ -20,8 +20,10 @@ export default async function PasswordResetConfirmPage({
 }) {
   const { uidb64, token } = await params;
   const ip = await clientIp();
-  const attemptsKey = `password_reset_attempts_${ip}`;
-  const attempts = (await cache.get<number>(attemptsKey)) ?? 0;
+  const ipKey = rateLimitKey("reset-confirm-ip", ip);
+  const uidKey = rateLimitKey("reset-confirm-uid", uidb64);
+  const [ipState, uidState] = await Promise.all([isRateLimited(ipKey, 5), isRateLimited(uidKey, 5)]);
+  const blocked = ipState.limited || uidState.limited;
   const uid = decodeUid(uidb64);
   const user = uid ? await prisma.user.findUnique({ where: { id: uid } }) : null;
   const valid = Boolean(user && checkResetToken(user, token));
@@ -33,10 +35,15 @@ export default async function PasswordResetConfirmPage({
   async function handleSetPassword(formData: FormData) {
     "use server";
     const currentIp = await clientIp();
-    const key = `password_reset_attempts_${currentIp}`;
-    const seen = await cache.increment(key, 3600);
-    if (seen > 5) {
-      await flash("error", "Too many password reset attempts. Please try again later.");
+    const curIpKey = rateLimitKey("reset-confirm-ip", currentIp);
+    const curUidKey = rateLimitKey("reset-confirm-uid", uidb64);
+    const [ipHit, uidHit] = await Promise.all([
+      recordRateLimitHit(curIpKey, 5, 3600),
+      recordRateLimitHit(curUidKey, 5, 3600),
+    ]);
+    if (ipHit.limited || uidHit.limited) {
+      const waitSeconds = Math.max(ipHit.limited ? ipHit.retryAfterSeconds : 0, uidHit.limited ? uidHit.retryAfterSeconds : 0);
+      await flash("error", `Too many password reset attempts. Please try again in ${formatFreezeTime(waitSeconds)}.`);
       redirect(`/reset/${uidb64}/${token}/`);
     }
     const id = decodeUid(uidb64);
@@ -49,16 +56,13 @@ export default async function PasswordResetConfirmPage({
       await flash("error", "The two password fields did not match.");
       redirect(`/reset/${uidb64}/${token}/`);
     }
-    if (p1.length < 8) {
-      await flash("error", "Password must be at least 8 characters long.");
-      redirect(`/reset/${uidb64}/${token}/`);
-    }
-    if (isExtraWeak(p1)) {
-      await flash("error", "This password is too common. Please choose a stronger password.");
+    const policyErrors = validatePassword(p1, owner);
+    if (policyErrors.length > 0) {
+      await flash("error", policyErrors[0]);
       redirect(`/reset/${uidb64}/${token}/`);
     }
     await prisma.user.update({ where: { id: owner.id }, data: { password: await hashPassword(p1) } });
-    await cache.delete(key);
+    await Promise.all([clearRateLimit(curIpKey), clearRateLimit(curUidKey)]);
     logger.info({ userId: owner.id }, "password reset completed");
     await flash("success", "Your password has been reset successfully!");
     redirect("/reset/done/");
@@ -99,7 +103,7 @@ export default async function PasswordResetConfirmPage({
               </div>
             )}
 
-            {attempts >= 5 || !valid ? (
+            {blocked || !valid ? (
               <div className="w-100 text-center">
                 <div className="login-error-banner justify-content-center mb-3">
                   <i className="fa-solid fa-circle-exclamation" style={{ marginRight: "8px" }} />

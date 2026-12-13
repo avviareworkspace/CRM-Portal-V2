@@ -16,7 +16,11 @@ export async function saveAdminActivity(
         data: { ...data, lead_id: lead.id, counsellor_id: counsellorId, logged_by_admin_id: adminId },
       });
   const followupDate = form.hasNextAction() ? form.cleaned_data.followup_date : null;
-  await applyActivityToLead(lead, activity.outcome, { touchContact: true, followupDate });
+  await applyActivityToLead(lead, activity.outcome, {
+    touchContact: activity.is_completed,
+    isCompleted: activity.is_completed,
+    followupDate,
+  });
   if (followupDate) {
     await createPendingFollowup(
       lead.id,

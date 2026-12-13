@@ -85,9 +85,17 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
           required: false,
           label: "Next action",
         }),
-        scheduled_date: new DateTimeField({ required: false, label: "Scheduled date" }),
+        is_completed: new BooleanField({
+          initial: true,
+          label: "Is completed",
+          helpText: "Checked = activity already happened. Uncheck to schedule a pending task or follow-up.",
+        }),
+        scheduled_date: new DateTimeField({
+          required: false,
+          label: "Scheduled date",
+          helpText: "When this pending activity is due (appears in Pending Tasks, Call Queue, and Calendar).",
+        }),
         duration: new IntegerField({ initial: 0 }),
-        is_completed: new BooleanField({ initial: true, label: "Is completed" }),
         outcome_preset: new ChoiceField({
           choices: ACTIVITY_OUTCOME_CHOICES,
           required: false,
@@ -180,6 +188,13 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
       c.next_action_title = "";
       c.followup_date = null;
       c.followup_notes = "";
+      if (!c.is_completed && !c.scheduled_date) {
+        return this.addError("scheduled_date", "Please choose the scheduled date and time for a pending activity.");
+      }
+    }
+
+    if ((c.is_completed || c.has_next_action === "yes") && !this.instance) {
+      c.scheduled_date = null;
     }
   }
 

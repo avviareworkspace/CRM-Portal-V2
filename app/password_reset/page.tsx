@@ -1,35 +1,51 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { config } from "../../src/config/env";
 import { logger } from "../../src/lib/logger";
 import { sendMail } from "../../src/lib/mailer";
 import { prisma } from "../../src/lib/prisma";
 import { fullName } from "../../src/modules/presenters";
 import { encodeUid, makeResetToken } from "../../src/modules/auth/reset-tokens";
 import { reverse } from "../../src/http/urls";
-import { clientIp, tooManyAttempts } from "../../src/server/request";
+import { flash, peekFlash } from "../../src/server/flash";
+import { formatFreezeTime, rateLimitKey, recordRateLimitHit } from "../../src/server/rate-limit";
+import { clientIp, publicOrigin } from "../../src/server/request";
 import { BodyClass } from "../../src/components/client-form";
 import { PlatformShowcaseLeft } from "../../src/components/login-view";
 
 export const dynamic = "force-dynamic";
 
+const RESET_WINDOW_SECONDS = 15 * 60;
+const RESET_IP_LIMIT = 5;
+const RESET_EMAIL_LIMIT = 3;
+const RESET_COOLDOWN_SECONDS = 60;
+
 async function requestReset(formData: FormData) {
   "use server";
   const ip = await clientIp();
-  if (await tooManyAttempts(`reset-request:${ip}`, 10, 3600)) {
-    redirect("/password_reset/done/");
+  const ipHit = await recordRateLimitHit(rateLimitKey("reset-req-ip", ip), RESET_IP_LIMIT, RESET_WINDOW_SECONDS);
+  if (ipHit.limited) {
+    logger.warn({ ip, waitSeconds: ipHit.retryAfterSeconds }, "password reset request rate limited by IP");
+    await flash("error", `Too many password reset requests. Please try again in ${formatFreezeTime(ipHit.retryAfterSeconds)}.`);
+    redirect("/password_reset/");
   }
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!email) return;
 
+  const [emailHit, cooldownHit] = await Promise.all([
+    recordRateLimitHit(rateLimitKey("reset-req-email", email), RESET_EMAIL_LIMIT, RESET_WINDOW_SECONDS),
+    recordRateLimitHit(rateLimitKey("reset-req-cooldown", email), 1, RESET_COOLDOWN_SECONDS),
+  ]);
+  if (emailHit.limited || cooldownHit.limited) {
+    logger.warn({ ip }, "password reset request throttled for email");
+    redirect("/password_reset/done/");
+  }
+
   try {
     const users = await prisma.user.findMany({ where: { email, is_active: true } });
     const h = await headers();
-    const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-    const proto = h.get("x-forwarded-proto") ?? "http";
-    const origin = config.siteUrl ? new URL(config.siteUrl).origin : `${proto}://${host}`;
+    const origin = publicOrigin(new Request("http://127.0.0.1/password_reset/", { headers: h }));
 
     for (const user of users) {
       if (!user.password || user.password.startsWith("!")) continue;
@@ -54,7 +70,9 @@ async function requestReset(formData: FormData) {
   redirect("/password_reset/done/");
 }
 
-export default function PasswordResetPage() {
+export default async function PasswordResetPage() {
+  const messages = await peekFlash();
+  const errors = messages.filter((m) => m.level === "error").map((m) => m.text);
   return (
     <>
       <BodyClass name="login-custom-body" />
@@ -81,6 +99,13 @@ export default function PasswordResetPage() {
             <p className="login-welcome-desc">
               Enter your registered email address below. We will send you a secure link to reset your password.
             </p>
+
+            {errors.length > 0 && (
+              <div className="login-error-banner" role="alert">
+                <i className="fa-solid fa-circle-exclamation" style={{ marginRight: "8px" }} />
+                {errors.join(", ")}
+              </div>
+            )}
 
             {/* Auth Form identical to login form */}
             <form action={requestReset} className="login-auth-form">

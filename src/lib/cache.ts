@@ -7,6 +7,7 @@ interface CacheStore {
   set(key: string, value: unknown, ttlSeconds: number): Promise<void>;
   delete(key: string): Promise<void>;
   increment(key: string, ttlSeconds: number): Promise<number>;
+  ttl(key: string): Promise<number>;
 }
 
 class MemoryStore implements CacheStore {
@@ -39,6 +40,17 @@ class MemoryStore implements CacheStore {
     return next;
   }
 
+  async ttl(key: string): Promise<number> {
+    const hit = this.entries.get(key);
+    if (!hit) return 0;
+    const remainingMs = hit.expiresAt - Date.now();
+    if (remainingMs <= 0) {
+      this.entries.delete(key);
+      return 0;
+    }
+    return Math.ceil(remainingMs / 1000);
+  }
+
   private sweep() {
     const now = Date.now();
     for (const [key, entry] of this.entries) {
@@ -67,6 +79,11 @@ class RedisStore implements CacheStore {
     const n = await this.client.incr(key);
     if (n === 1) await this.client.expire(key, ttlSeconds);
     return n;
+  }
+
+  async ttl(key: string): Promise<number> {
+    const seconds = await this.client.ttl(key);
+    return seconds > 0 ? seconds : 0;
   }
 }
 
@@ -105,6 +122,14 @@ export const cache = {
       return await store.increment(key, ttlSeconds);
     } catch (err) {
       logger.warn({ err, key }, "cache increment failed");
+      return 0;
+    }
+  },
+  async ttl(key: string): Promise<number> {
+    try {
+      return await store.ttl(key);
+    } catch (err) {
+      logger.warn({ err, key }, "cache ttl failed");
       return 0;
     }
   },

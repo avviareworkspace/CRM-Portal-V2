@@ -25,6 +25,7 @@ describe("LeadActivityForm next action", () => {
     const form = await LeadActivityForm.create();
     const markup = activityFormMarkup(form);
     expect(markup).toContain('id="next-action-fields"');
+    expect(markup).toContain('id="scheduled-date-wrap"');
     expect(markup).toContain('name="has_next_action"');
     expect(markup).toContain('name="next_action_title"');
     expect(markup).toContain("Next action title");
@@ -109,5 +110,38 @@ describe("LeadActivityForm next action", () => {
     });
     expect(await form.isValid()).toBe(true);
     expect(form.activityData().outcome).toBe("Left voicemail");
+  });
+
+  it("requires scheduled_date when is_completed is unchecked", async () => {
+    const form = await LeadActivityForm.create({
+      data: {
+        ...base,
+        is_completed: "",
+        scheduled_date: "",
+        outcome_preset: "",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+      },
+    });
+    expect(await form.isValid()).toBe(false);
+    expect(form.errors.scheduled_date?.length).toBeGreaterThan(0);
+  });
+
+  it("accepts scheduled_date when is_completed is unchecked", async () => {
+    const form = await LeadActivityForm.create({
+      data: {
+        ...base,
+        is_completed: "",
+        scheduled_date: "2026-12-20T14:30",
+        outcome_preset: "",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+      },
+    });
+    expect(await form.isValid()).toBe(true);
+    expect(form.activityData().is_completed).toBe(false);
+    expect(form.activityData().scheduled_date).toBeInstanceOf(Date);
   });
 });
