@@ -23,13 +23,11 @@ interface TimelineItem {
   icon: string;
 }
 
-const EVENT_LABELS: Record<string, { title: string; icon: string; state: "done" | "failed" }> = {
-  registered: { title: "Registered on Admission Portal", icon: "fas fa-user-plus", state: "done" },
-  form_updated: { title: "Application Form Updated", icon: "fas fa-edit", state: "done" },
-  form_submitted: { title: "Application Form Submitted", icon: "fas fa-file-check", state: "done" },
-  payment_completed: { title: "Fee Payment Completed", icon: "fas fa-rupee-sign", state: "done" },
-  payment_failed: { title: "Fee Payment Failed", icon: "fas fa-exclamation-triangle", state: "failed" },
-};
+interface ParsedNoteEvent {
+  event: string;
+  time: string;
+  detail: string;
+}
 
 function formatDate(d: Date | null | undefined): string {
   if (!d) return "";
@@ -42,81 +40,100 @@ function formatDate(d: Date | null | undefined): string {
   });
 }
 
-function parsePortalNoteEvents(notes: string): TimelineItem[] {
-  const items: TimelineItem[] = [];
+function parsePortalNoteEvents(notes: string): ParsedNoteEvent[] {
+  const items: ParsedNoteEvent[] = [];
   const pattern = /^\[Portal\s+([a-z_]+)\s+([^\]]+)\]\s*(.*)$/i;
-  for (const [idx, raw] of (notes ?? "").split(/\r?\n/).entries()) {
+  for (const raw of (notes ?? "").split(/\r?\n/)) {
     const match = raw.trim().match(pattern);
     if (!match) continue;
-    const event = match[1]!.toLowerCase();
-    const time = match[2]!.trim();
-    const detail = match[3]!.trim();
-    const meta = EVENT_LABELS[event] ?? { title: `Portal: ${event}`, icon: "fas fa-circle", state: "done" as const };
     items.push({
-      key: `note-${idx}-${event}`,
-      title: meta.title,
-      detail,
-      time,
-      state: meta.state,
-      icon: meta.icon,
+      event: match[1]!.toLowerCase(),
+      time: match[2]!.trim(),
+      detail: match[3]!.trim(),
     });
   }
   return items;
 }
 
+function lastEvent(events: ParsedNoteEvent[], names: string[]): ParsedNoteEvent | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (names.includes(events[i]!.event)) return events[i];
+  }
+  return undefined;
+}
+
 export function PortalTimeline({ lead }: { lead: PortalTimelineLead }) {
+  const noteEvents = parsePortalNoteEvents(lead.notes ?? "");
   const hasPortalData = Boolean(
-    lead.application_id || lead.application_number || lead.payment_status || /\[Portal\s+/i.test(lead.notes ?? ""),
+    lead.application_id || lead.application_number || lead.payment_status || noteEvents.length > 0,
   );
   if (!hasPortalData) return null;
 
-  const noteEvents = parsePortalNoteEvents(lead.notes ?? "");
   const viaText = lead.admission_associate
     ? `Via Associate: ${lead.admission_associate.name} (${lead.admission_associate.associate_code})`
     : lead.applied_via === "ASSOCIATE"
       ? "Via Admission Associate"
       : "Direct Student Registration";
 
-  const hasFormInfo = Boolean(lead.school_name || lead.graduation_status === "YES" || lead.course_interested);
-  const paid = lead.payment_status === "PAID";
-  const failed = lead.payment_status === "FAILED";
+  const regEv = lastEvent(noteEvents, ["registered"]);
+  const formSubEv = lastEvent(noteEvents, ["form_submitted"]);
+  const formUpdEv = lastEvent(noteEvents, ["form_updated"]);
+  const payOkEv = lastEvent(noteEvents, ["payment_completed"]);
+  const payFailEv = lastEvent(noteEvents, ["payment_failed"]);
+
+  const hasFormInfo = Boolean(
+    formSubEv || formUpdEv || lead.school_name || lead.graduation_status === "YES" || lead.course_interested,
+  );
+  const formDone = Boolean(formSubEv || lead.school_name || lead.graduation_status === "YES");
+  const paid = lead.payment_status === "PAID" || Boolean(payOkEv);
+  const failed = !paid && (lead.payment_status === "FAILED" || Boolean(payFailEv));
   const amount = lead.actual_value && String(lead.actual_value) !== "0" ? `₹${String(lead.actual_value)}` : "";
 
-  const items: TimelineItem[] =
-    noteEvents.length > 0
-      ? noteEvents
-      : [
-          {
-            key: "registered",
-            title: "Registered on Admission Portal",
-            detail: [lead.application_number ? `App #${lead.application_number}` : "", viaText].filter(Boolean).join(" · "),
-            time: formatDate(lead.created_at),
-            state: "done",
-            icon: "fas fa-user-plus",
-          },
-          {
-            key: "form",
-            title: hasFormInfo ? "Application Form Filled" : "Application Form Pending",
-            detail: hasFormInfo
-              ? [lead.course_interested, lead.school_name].filter(Boolean).join(" · ")
-              : "Waiting for student to complete form details",
-            time: hasFormInfo ? "Completed" : "Pending",
-            state: hasFormInfo ? "done" : "pending",
-            icon: "fas fa-file-alt",
-          },
-          {
-            key: "payment",
-            title: paid ? "Fee Payment Completed" : failed ? "Fee Payment Failed" : "Fee Payment Pending",
-            detail: paid
-              ? [amount, lead.payment_reference ? `Ref: ${lead.payment_reference}` : ""].filter(Boolean).join(" · ")
-              : failed
-                ? "Payment attempt failed"
-                : "Awaiting portal payment",
-            time: paid && lead.paid_at ? formatDate(lead.paid_at) : paid ? "Paid" : failed ? "Failed" : "Pending",
-            state: paid ? "done" : failed ? "failed" : "pending",
-            icon: "fas fa-rupee-sign",
-          },
-        ];
+  const items: TimelineItem[] = [
+    {
+      key: "registered",
+      title: "Registered on Admission Portal",
+      detail:
+        regEv?.detail ||
+        [lead.application_number ? `App #${lead.application_number}` : "", viaText].filter(Boolean).join(" · "),
+      time: regEv?.time || formatDate(lead.created_at),
+      state: "done",
+      icon: "fas fa-user-plus",
+    },
+    {
+      key: "form",
+      title: formSubEv
+        ? "Application Form Submitted"
+        : formDone
+          ? "Application Form Filled"
+          : formUpdEv
+            ? "Application Form In Progress"
+            : "Application Form Incomplete",
+      detail: formSubEv?.detail || formUpdEv?.detail || (
+        hasFormInfo
+          ? [lead.course_interested, lead.school_name].filter(Boolean).join(" · ")
+          : "Pending — student has not filled the application form yet"
+      ),
+      time: formSubEv?.time || formUpdEv?.time || (formDone ? "Completed" : "Incomplete"),
+      state: formDone ? "done" : "pending",
+      icon: formDone ? "fas fa-file-check" : "fas fa-file-alt",
+    },
+    {
+      key: "payment",
+      title: paid ? "Fee Payment Completed" : failed ? "Fee Payment Failed" : "Fee Payment Incomplete",
+      detail: paid
+        ? payOkEv?.detail ||
+          [amount, lead.payment_reference ? `Ref: ${lead.payment_reference}` : ""].filter(Boolean).join(" · ")
+        : failed
+          ? payFailEv?.detail || "Payment attempt failed — retry pending"
+          : "Pending — student has not completed the fee payment yet",
+      time:
+        (paid && (payOkEv?.time || formatDate(lead.paid_at))) ||
+        (paid ? "Paid" : failed ? payFailEv?.time || "Failed" : "Incomplete"),
+      state: paid ? "done" : failed ? "failed" : "pending",
+      icon: paid ? "fas fa-rupee-sign" : failed ? "fas fa-exclamation-triangle" : "fas fa-clock",
+    },
+  ];
 
   return (
     <div className="crm-card">
