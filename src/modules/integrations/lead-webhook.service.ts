@@ -19,7 +19,9 @@ import {
 } from "./bschool-website-payload";
 import {
   isAvviarePortalPayload,
+  isBschoolSpecificPayload,
   normalizeAvviarePortalPayload,
+  normalizeAvviareWebsiteLead,
   type AvviareAssociatePayload,
 } from "./avviare-portal-payload";
 import { WEBSITE_SOURCE_CONTACTS, WEBSITE_SOURCE_ENQUIRY, WEBSITE_SOURCE_LEGACY, WEBSITE_WEBHOOK_SOURCE_DESCRIPTION } from "./website-sources";
@@ -545,6 +547,94 @@ export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg
   return { ok: true, created: false, lead_id: existing.id, lead_code: existing.lead_id };
 }
 
+async function upsertAvviareWebsiteLead(raw: Record<string, unknown>, cfg: ReturnType<typeof leadWebhookConfig>) {
+  const lead = normalizeAvviareWebsiteLead(raw);
+  if (!lead.phone) throw new Error("phone is required");
+
+  const sourceTokenVal = sourceToken(lead.source);
+  const sourceName = CONTACT_TOKENS.has(sourceTokenVal)
+    ? WEBSITE_SOURCE_CONTACTS
+    : cfg.source_name || WEBSITE_SOURCE_ENQUIRY;
+  const source = await ensureSource(sourceName);
+
+  const fullName = lead.full_name || "Website Lead";
+  const [first = "Website", ...rest] = fullName.split(/\s+/).filter(Boolean);
+  const lastName = rest.join(" ").slice(0, 100);
+  const email = lead.email || placeholderLeadEmail(lead.phone).replace("lead.", "webform.");
+
+  const phoneMatches = cfg.dedupe_by_phone ? await findLeadsByPhone(lead.phone) : [];
+  let existing = phoneMatches[0]
+    ? await prisma.lead.findUnique({ where: { id: phoneMatches[0].id } })
+    : null;
+  if (!existing && email && !email.endsWith("@example.com")) {
+    existing = await prisma.lead.findFirst({
+      where: { email: { equals: email } },
+      orderBy: [{ updated_at: "desc" }, { id: "desc" }],
+    });
+  }
+
+  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+  const noteEntry = lead.notes
+    ? `[Website ${lead.source || "enquiry"} ${stamp}] ${lead.notes}`
+    : lead.source
+      ? `[Website ${lead.source} ${stamp}]`
+      : "";
+
+  if (!existing) {
+    const graduated = lead.graduation_status === "YES";
+    const created = await createLead({
+      first_name: first.slice(0, 100),
+      last_name: lastName,
+      email,
+      phone: lead.phone,
+      alternate_phone: lead.alternate_phone,
+      source_id: source.id,
+      status: "NEW",
+      school_name: lead.school_name,
+      course_interested: lead.course_interested,
+      graduation_status: lead.graduation_status || "NO",
+      graduation_course: graduated ? lead.graduation_course || "Not Specified" : "Not Applicable",
+      graduation_college: graduated ? lead.graduation_college || "Not Specified" : "Not Applicable",
+      graduation_year: lead.graduation_year,
+      address: lead.address,
+      city: lead.city,
+      state: lead.state,
+      postal_code: lead.postal_code,
+      website: lead.website,
+      source_campaign: lead.source || "avviareeducations.org",
+      applied_via: "DIRECT",
+      notes: noteEntry,
+    });
+    return { ok: true, created: true, lead_id: created.id, lead_code: created.lead_id };
+  }
+
+  const nextNotes = noteEntry
+    ? existing.notes.trim()
+      ? `${existing.notes.trim()}\n${noteEntry}`
+      : noteEntry
+    : existing.notes;
+  await updateLead(existing.id, {
+    ...(lead.full_name ? { first_name: first.slice(0, 100), last_name: lastName } : {}),
+    ...(lead.email && (!existing.email || existing.email.endsWith("@example.com")) ? { email } : {}),
+    ...(lead.alternate_phone ? { alternate_phone: lead.alternate_phone } : {}),
+    ...(lead.school_name ? { school_name: lead.school_name } : {}),
+    ...(lead.course_interested ? { course_interested: lead.course_interested } : {}),
+    ...(lead.graduation_status ? { graduation_status: lead.graduation_status } : {}),
+    ...(lead.graduation_course ? { graduation_course: lead.graduation_course } : {}),
+    ...(lead.graduation_year ? { graduation_year: lead.graduation_year } : {}),
+    ...(lead.graduation_college ? { graduation_college: lead.graduation_college } : {}),
+    ...(lead.address ? { address: lead.address } : {}),
+    ...(lead.city ? { city: lead.city } : {}),
+    ...(lead.state ? { state: lead.state } : {}),
+    ...(lead.postal_code ? { postal_code: lead.postal_code } : {}),
+    ...(lead.website ? { website: lead.website } : {}),
+    ...(lead.source ? { source_campaign: lead.source } : {}),
+    notes: nextNotes,
+  });
+
+  return { ok: true, created: false, lead_id: existing.id, lead_code: existing.lead_id };
+}
+
 export async function processLeadWebhook(raw: Buffer, req: HeaderSource) {
   const parsed = parseWebhookPayload(raw, req.get("content-type") ?? "");
   if ("error" in parsed) return { ok: false, error: parsed.error };
@@ -561,7 +651,9 @@ export async function processLeadWebhook(raw: Buffer, req: HeaderSource) {
       const record = item as Record<string, unknown>;
       const out = isAvviarePortalPayload(record)
         ? await upsertAvviarePortalEvent(record, cfg)
-        : await upsertFromRow(normalizeLeadWebhookPayload(record), cfg);
+        : isBschoolSpecificPayload(record)
+          ? await upsertFromRow(normalizeLeadWebhookPayload(record), cfg)
+          : await upsertAvviareWebsiteLead(record, cfg);
       if (out.created) created += 1;
       else updated += 1;
       results.push(out);

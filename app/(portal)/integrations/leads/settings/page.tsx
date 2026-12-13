@@ -27,9 +27,9 @@ export default async function LeadWebhookSettingsPage() {
         <div className="container-fluid">
           <div className="row">
             <div className="col-lg-8">
-              <Card title="Bschool Bridge website → CRM">
+              <Card title="Avviare Websites &amp; Admission Portal → CRM">
                 <p className="text-muted">
-                  The website should POST the counselling form payload below. Use the same bearer token on the website and in the CRM <code>.env</code>.
+                  Both <strong>avviareeducations.org</strong> (main website enquiry/contact forms) and <strong>apply.avviareeducations.org</strong> (Admission Portal) POST to the same webhook endpoint below using your <code>CRM_WEBHOOK_TOKEN</code>.
                 </p>
                 {webhookFull ? (
                   <>
@@ -92,24 +92,35 @@ export default async function LeadWebhookSettingsPage() {
                 <p>Contact-page style labels still map to “{WEBSITE_SOURCE_CONTACTS}”.</p>
                 <p>{cfg.dedupe_by_phone ? "Same phone number updates the latest existing lead (newest data wins) and removes older duplicate leads for that number." : "Each submission creates a new lead (phone dedupe disabled via CRM_WEBHOOK_DEDUPE_PHONE=0)."}</p>
 
-                <h5 className="mt-3">Example JSON body</h5>
+                <h5 className="mt-4">1. Main Website (avviareeducations.org) Payload</h5>
                 <pre className="bg-light p-3" style={{ whiteSpace: "pre-wrap" }}>{`{
-  "id": "web_lead_123",
-  "createdAt": "2026-11-20T18:00:00.000Z",
+  "name": "Karan Malhotra",
+  "phone": "+919876512345",
+  "email": "karan@example.com",
+  "course": "BBA",
+  "schoolName": "DPS Noida",
+  "city": "Noida",
+  "source": "enquiry_form",
+  "pageUrl": "https://avviareeducations.org/bba",
+  "message": "Looking for admission details"
+}`}</pre>
+
+                <h5 className="mt-3">2. Admission Portal (apply.avviareeducations.org) Payload</h5>
+                <pre className="bg-light p-3" style={{ whiteSpace: "pre-wrap" }}>{`{
+  "event": "registered",
+  "applicationId": "app-123",
+  "applicationNumber": "AVV-2026-0042",
   "fullName": "Riya Sharma",
   "phone": "+919876543210",
-  "targetExam": "CAT 2026",
-  "percentile": "90-95",
-  "source": "counseling_form",
-  "status": "new",
-  "notes": null,
   "email": "riya@example.com",
-  "city": "Pune",
-  "workExperience": "1–2 years",
-  "academicBackground": "Engineering",
-  "budget": "₹10–15 lakh",
-  "specialization": "Marketing",
-  "college": null
+  "courseInterested": "BBA",
+  "appliedBy": "associate",
+  "associate": {
+    "code": "ASSOC-108",
+    "name": "Rahul Verma",
+    "phone": "9811122233",
+    "organization": "Verma Career Point"
+  }
 }`}</pre>
 
                 <form action={acknowledge} className="mt-3">

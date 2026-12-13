@@ -117,6 +117,62 @@ function normalizeAssociate(raw: unknown): AvviareAssociatePayload | null {
   };
 }
 
+export function isBschoolSpecificPayload(data: Record<string, unknown>): boolean {
+  return Boolean(
+    str(data.targetExam) ||
+      str(data.target_exam) ||
+      str(data.percentile) ||
+      str(data.score_band) ||
+      str(data.exam_percentile) ||
+      str(data.workExperience) ||
+      str(data.work_experience) ||
+      str(data.academicBackground) ||
+      str(data.academic_background) ||
+      str(data.budget) ||
+      str(data.specialization),
+  );
+}
+
+export function normalizeAvviareWebsiteLead(data: Record<string, unknown>) {
+  const phoneRaw = firstStr(data.phone, data.mobile, data.phone_number, data.contact_number);
+  const altRaw = firstStr(data.alternatePhone, data.alternate_phone, data.alt_phone);
+  const gradRaw = firstStr(data.graduationStatus, data.graduation_status).toUpperCase();
+  const graduation_status: "YES" | "NO" | "" = gradRaw === "YES" || gradRaw === "NO" ? gradRaw : "";
+  const fullName = firstStr(
+    data.fullName,
+    data.full_name,
+    data.name,
+    `${str(data.firstName)} ${str(data.lastName)}`.trim(),
+    `${str(data.first_name)} ${str(data.last_name)}`.trim(),
+  );
+
+  return {
+    full_name: fullName,
+    phone: phoneRaw ? normalizeLeadPhone(phoneRaw) : "",
+    alternate_phone: altRaw ? normalizeLeadPhone(altRaw) : "",
+    email: firstStr(data.email, data.email_address).toLowerCase().slice(0, 254),
+    school_name: firstStr(data.schoolName, data.school_name, data.school, data.college).slice(0, 200),
+    course_interested: firstStr(
+      data.courseInterested,
+      data.course_interested,
+      data.course,
+      data.program,
+      data.programme,
+    ).slice(0, 200),
+    graduation_status,
+    graduation_course: firstStr(data.graduationCourse, data.graduation_course).slice(0, 200),
+    graduation_year: parseOptionalInt(data.graduationYear ?? data.graduation_year),
+    graduation_college: firstStr(data.graduationCollege, data.graduation_college).slice(0, 200),
+    address: firstStr(data.address, data.full_address),
+    city: firstStr(data.city, data.location).slice(0, 100),
+    state: firstStr(data.state).slice(0, 100),
+    postal_code: firstStr(data.postalCode, data.postal_code, data.pincode).slice(0, 30),
+    website: firstStr(data.pageUrl, data.page_url, data.website).slice(0, 200),
+    source: firstStr(data.source, data.form, data.form_name, data.utm_source, data.campaign).slice(0, 150),
+    notes: firstStr(data.message, data.notes, data.query, data.comments, data.remarks),
+  };
+}
+
 export function normalizeAvviarePortalPayload(data: Record<string, unknown>): AvviarePortalPayload {
   const eventRaw = str(data.event).toLowerCase();
   const event: AvviarePortalEventType = PORTAL_EVENTS.has(eventRaw)
