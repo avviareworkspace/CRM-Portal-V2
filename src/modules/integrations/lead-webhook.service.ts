@@ -547,14 +547,31 @@ export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg
   return { ok: true, created: false, lead_id: existing.id, lead_code: existing.lead_id };
 }
 
+function resolveAvviareWebsiteSource(rawSource: string, cfg: ReturnType<typeof leadWebhookConfig>): string {
+  const token = sourceToken(rawSource);
+  if (!token) return cfg.source_name || WEBSITE_SOURCE_ENQUIRY;
+  if (CONTACT_TOKENS.has(token)) return WEBSITE_SOURCE_CONTACTS;
+  if (
+    ENQUIRY_TOKENS.has(token) ||
+    token === WEBSITE_SOURCE_ENQUIRY.toLowerCase() ||
+    token === WEBSITE_SOURCE_LEGACY.toLowerCase()
+  ) {
+    return cfg.source_name || WEBSITE_SOURCE_ENQUIRY;
+  }
+  // Convert snake_case/kebab-case like "brochure_download" → "Brochure Download"
+  const formatted = rawSource
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return formatted.slice(0, 100);
+}
+
 async function upsertAvviareWebsiteLead(raw: Record<string, unknown>, cfg: ReturnType<typeof leadWebhookConfig>) {
   const lead = normalizeAvviareWebsiteLead(raw);
   if (!lead.phone) throw new Error("phone is required");
 
-  const sourceTokenVal = sourceToken(lead.source);
-  const sourceName = CONTACT_TOKENS.has(sourceTokenVal)
-    ? WEBSITE_SOURCE_CONTACTS
-    : cfg.source_name || WEBSITE_SOURCE_ENQUIRY;
+  const sourceName = resolveAvviareWebsiteSource(lead.source, cfg);
   const source = await ensureSource(sourceName);
 
   const fullName = lead.full_name || "Website Lead";
