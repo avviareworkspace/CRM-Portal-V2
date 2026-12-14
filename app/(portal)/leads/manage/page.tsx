@@ -4,6 +4,7 @@ import { reverse } from "@/http/urls";
 import { paginate } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 import { extractManageLeadFilters, leadListInclude, manageLeadsWhere, UNASSIGNED } from "@/modules/leads/lead.queries";
+import { ensureRecentPortalSync } from "@/modules/integrations/portal-backfill.service";
 import { fullName, presentAll, presentCounsellor, presentLead } from "@/modules/presenters";
 import { activeLeadStatusChoices, allLeadStatusChoices, LEAD_PRIORITIES } from "@/modules/reference/reference.service";
 import { requireAdmin } from "@/server/actor";
@@ -22,6 +23,7 @@ function rowNumber(total: number, startIndex: number, index0: number): number {
 
 export default async function ManageLeadsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireAdmin();
+  await ensureRecentPortalSync();
   const search = await readSearch(searchParams);
   const filters = extractManageLeadFilters(search);
   const where = await manageLeadsWhere(search);

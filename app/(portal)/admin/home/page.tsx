@@ -9,6 +9,7 @@ import {
 import { adminCan } from "../../../../src/server/auth";
 import { reverse } from "../../../../src/http/urls";
 import { formatHumanDateTime, localNow } from "../../../../src/lib/time";
+import { ensureRecentPortalSync } from "../../../../src/modules/integrations/portal-backfill.service";
 
 export const metadata = { title: "Overview | Avviare CRM" };
 
@@ -34,6 +35,7 @@ function activityIconAndColor(type: string): { icon: string; bg: string; color: 
 
 export default async function AdminHomePage() {
   const user = await requireAdmin();
+  await ensureRecentPortalSync();
   const session = await readSession();
   const [payload, recent, website] = await Promise.all([
     adminDashboardPayload(),

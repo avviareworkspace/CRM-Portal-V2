@@ -72,7 +72,7 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
     return { markup: activityFormMarkup(form) };
   }
   for (const [level, text] of notices) await flash(level, text);
-  redirect(await myLeadsRedirectPath(recordFromFormData(fd)));
+  redirect(reverse("lead_detail", lead.id));
 }
 
 export default async function AddActivityPage({

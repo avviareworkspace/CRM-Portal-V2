@@ -53,8 +53,8 @@ export interface LeadActivityCleaned {
 export class LeadActivityForm extends Form<LeadActivityCleaned> {
   private activityTypes: Choice[] = [];
 
-  static async create(input: FormInput & { instance?: LeadActivity | null } = {}) {
-    const form = new LeadActivityForm(input, input.instance ?? null);
+  static async create(input: FormInput & { instance?: LeadActivity | null; attend?: boolean } = {}) {
+    const form = new LeadActivityForm(input, input.instance ?? null, Boolean(input.attend));
     await form.build();
     return form;
   }
@@ -62,6 +62,7 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
   private constructor(
     input: FormInput,
     readonly instance: LeadActivity | null,
+    readonly attend: boolean = false,
   ) {
     super(input);
   }
@@ -150,6 +151,10 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
       for (const name of ["activity_type", "subject", "description", "next_action", "scheduled_date", "duration", "is_completed"] as const) {
         this.setInitial(name, activity[name]);
       }
+      if (this.attend) {
+        this.setInitial("is_completed", true);
+        this.setInitial("description", "");
+      }
       const o = (activity.outcome ?? "").trim();
       if (PRESET_OUTCOMES.includes(o)) this.setInitial("outcome_preset", o);
       else if (o) {
@@ -178,9 +183,17 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
       const codes = new Set(this.field<ChoiceField>("next_action").choices().map(([v]) => v).filter(Boolean));
       const preferred = VISIT_NEXT_ACTION_PREFERENCE.find((code) => codes.has(code));
       if (preferred) c.next_action = preferred;
+      c.next_action_title = "";
+      c.followup_notes = "";
     } else if (c.has_next_action === "yes") {
-      if (!c.followup_date) return this.addError("followup_date", "Please choose the next follow-up date and time.");
       if (!(c.next_action ?? "").trim()) return this.addError("next_action", "Please select the next action.");
+      if (c.next_action === VISIT_NEXT_ACTION_CODE) {
+        if (!c.followup_date) return this.addError("followup_date", "Please choose the visit date and time.");
+        c.next_action_title = "";
+        c.followup_notes = "";
+      } else if (!c.followup_date) {
+        return this.addError("followup_date", "Please choose the next follow-up date and time.");
+      }
     } else {
       // Hidden next-action fields still submit; clear them when the user chose No.
       c.has_next_action = "no";

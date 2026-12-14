@@ -7,11 +7,11 @@ import { formatDjango, localDayBounds, parseIsoDate } from "@/lib/time";
 import { ADMISSION_ACTIVITY_TYPES, presentActivity, presentAll, presentStudentActivity } from "@/modules/presenters";
 import { activityTypeChoices, nextActionChoices } from "@/modules/reference/reference.service";
 import { readSearch, type SearchParams } from "@/server/request";
-import { Card, Empty, PageHeader, Pager } from "@/components/ui";
+import { Card, Empty, Pager } from "@/components/ui";
 import { PostButton } from "@/components/client-form";
 import { shown } from "../../_lib/access";
 import { counsellorContext } from "../_lib/owned";
-import { deleteLeadActivity, markActivityComplete } from "../_lib/lead-actions";
+import { deleteLeadActivity } from "../_lib/lead-actions";
 
 export const metadata = { title: "Follow-ups" };
 
@@ -42,9 +42,25 @@ function activityWhere(counsellorId: number, q: Record<string, string>): Prisma.
   const next = field(q, "next_action");
   if (next) and.push({ next_action: next });
   const from = parseIsoDate(field(q, "date_from"));
-  if (from) and.push({ completed_date: { gte: localDayBounds(from).start } });
+  if (from) {
+    const start = localDayBounds(from).start;
+    and.push({
+      OR: [
+        { is_completed: false, scheduled_date: { gte: start } },
+        { completed_date: { gte: start } },
+      ],
+    });
+  }
   const to = parseIsoDate(field(q, "date_to"));
-  if (to) and.push({ completed_date: { lt: localDayBounds(to).end } });
+  if (to) {
+    const end = localDayBounds(to).end;
+    and.push({
+      OR: [
+        { is_completed: false, scheduled_date: { lt: end } },
+        { completed_date: { lt: end } },
+      ],
+    });
+  }
   return { AND: and };
 }
 
@@ -100,19 +116,25 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
   let activeTab = field(query, "tab") || "leads";
   if (!canAdmission || (activeTab !== "leads" && activeTab !== "students")) activeTab = "leads";
   const leadWhere = activityWhere(counsellor.id, query);
-  const leadActivities = await paginate(
-    query.page,
-    25,
-    () => prisma.leadActivity.count({ where: leadWhere }),
-    (skip, take) =>
-      prisma.leadActivity.findMany({
-        where: leadWhere,
-        include: { lead: { include: { source: true } } },
-        orderBy: { completed_date: "desc" },
-        skip,
-        take,
-      }),
-  );
+  const [leadActivities, pendingCount, completedCount, types, rawNextChoices] = await Promise.all([
+    paginate(
+      query.page,
+      25,
+      () => prisma.leadActivity.count({ where: leadWhere }),
+      (skip, take) =>
+        prisma.leadActivity.findMany({
+          where: leadWhere,
+          include: { lead: { include: { source: true } } },
+          orderBy: [{ is_completed: "asc" }, { scheduled_date: "desc" }, { completed_date: "desc" }],
+          skip,
+          take,
+        }),
+    ),
+    prisma.leadActivity.count({ where: { counsellor_id: counsellor.id, is_completed: false } }),
+    prisma.leadActivity.count({ where: { counsellor_id: counsellor.id, is_completed: true } }),
+    activityTypeChoices(),
+    nextActionChoices(),
+  ]);
   presentAll(leadActivities, (activity) => presentActivity(activity));
 
   let studentActivities = null;
@@ -140,14 +162,36 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
   }
   const leadQuery = canAdmission ? { ...shared, tab: "leads" } : shared;
   const studentQuery = { ...shared, tab: "students" };
-  const types = await activityTypeChoices();
-  const nextChoices = [["", "All next actions"], ...(await nextActionChoices()).filter(([code]) => code)] as Array<[string, string]>;
+  const nextChoices = [["", "All next actions"], ...rawNextChoices.filter(([code]) => code)] as Array<[string, string]>;
 
   return (
-    <>
-      <PageHeader title="Follow-ups" />
-      <section className="content">
-        <div className="container-fluid">
+    <div className="crm-lead-page">
+      <header className="crm-lead-header">
+        <div className="crm-lead-header-top">
+          <div>
+            <div className="crm-lead-id">Counsellor Workspace</div>
+            <h1>Follow-ups &amp; Activities</h1>
+            <div className="crm-lead-header-meta">
+              <span className="badge badge-warning">Pending: {pendingCount}</span>
+              <span className="badge badge-success">Completed: {completedCount}</span>
+              <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
+                Total: {pendingCount + completedCount}
+              </span>
+            </div>
+          </div>
+          <div className="crm-lead-actions">
+            <Link href={reverse("pending_tasks")} className="btn btn-sm btn-light">
+              <i className="fas fa-clipboard-list mr-1" /> My Tasks
+            </Link>
+            <Link href={reverse("counsellor_call_queue")} className="btn btn-sm btn-light">
+              <i className="fas fa-headset mr-1" /> Call Queue
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <section className="content px-0">
+        <div className="container-fluid px-0">
           {canAdmission ? (
             <ul className="nav nav-tabs mb-3">
               <li className="nav-item"><Link className={`nav-link${activeTab === "leads" ? " active" : ""}`} href={withQuery(reverse("my_activities"), leadQuery)}>Leads</Link></li>
@@ -155,32 +199,52 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
             </ul>
           ) : null}
           {activeTab === "leads" ? (
-            <Card title="Lead activities">
-              <form method="get" action={reverse("my_activities")} className="mb-3">
+            <Card title="Lead follow-ups & activity log">
+              <form method="get" action={reverse("my_activities")} className="mb-3 p-3 rounded" style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}>
                 {canAdmission ? <input type="hidden" name="tab" value="leads" /> : null}
-                <div className="form-row">
-                  <div className="col-md-3 mb-2"><input className="form-control" name="search" placeholder="Search" defaultValue={field(query, "search")} /></div>
+                <div className="form-row align-items-end">
+                  <div className="col-md-3 mb-2">
+                    <label className="small font-weight-bold text-muted mb-1">Search</label>
+                    <input className="form-control form-control-sm" name="search" placeholder="Lead, subject, outcome…" defaultValue={field(query, "search")} />
+                  </div>
                   <div className="col-md-2 mb-2">
-                    <select className="form-control" name="activity_type" defaultValue={field(query, "activity_type")}>
+                    <label className="small font-weight-bold text-muted mb-1">Type</label>
+                    <select className="form-control form-control-sm" name="activity_type" defaultValue={field(query, "activity_type")}>
                       <option value="">All types</option>
                       {types.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
                     </select>
                   </div>
                   <div className="col-md-2 mb-2">
-                    <select className="form-control" name="completed" defaultValue={field(query, "completed")}>
-                      <option value="">Any</option>
-                      <option value="yes">Completed</option>
+                    <label className="small font-weight-bold text-muted mb-1">Status</label>
+                    <select className="form-control form-control-sm" name="completed" defaultValue={field(query, "completed")}>
+                      <option value="">Any status</option>
                       <option value="no">Pending</option>
+                      <option value="yes">Completed</option>
                     </select>
                   </div>
                   <div className="col-md-2 mb-2">
-                    <select className="form-control" name="next_action" defaultValue={field(query, "next_action")}>
+                    <label className="small font-weight-bold text-muted mb-1">Next action</label>
+                    <select className="form-control form-control-sm" name="next_action" defaultValue={field(query, "next_action")}>
                       {nextChoices.map(([code, name]) => <option key={code || "all"} value={code}>{name}</option>)}
                     </select>
                   </div>
-                  <div className="col-md-1 mb-2"><input className="form-control" type="date" name="date_from" defaultValue={field(query, "date_from")} /></div>
-                  <div className="col-md-1 mb-2"><input className="form-control" type="date" name="date_to" defaultValue={field(query, "date_to")} /></div>
-                  <div className="col-md-1 mb-2"><button className="btn btn-primary btn-block" type="submit">Filter</button></div>
+                  <div className="col-md-3 mb-2">
+                    <div className="form-row">
+                      <div className="col-5">
+                        <label className="small font-weight-bold text-muted mb-1">From</label>
+                        <input className="form-control form-control-sm" type="date" name="date_from" defaultValue={field(query, "date_from")} />
+                      </div>
+                      <div className="col-5">
+                        <label className="small font-weight-bold text-muted mb-1">To</label>
+                        <input className="form-control form-control-sm" type="date" name="date_to" defaultValue={field(query, "date_to")} />
+                      </div>
+                      <div className="col-2 d-flex align-items-end">
+                        <button className="btn btn-primary btn-sm btn-block" type="submit" title="Apply filters">
+                          <i className="fas fa-filter" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </form>
               {leadActivities.length === 0 ? <Empty text="No activities." /> : (
@@ -188,9 +252,14 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
                   <table className="table table-sm table-striped">
                     <thead><tr><th>When</th><th>Lead</th><th>Type</th><th>Subject</th><th>Outcome</th><th>Next</th><th>Duration</th><th></th></tr></thead>
                     <tbody>
-                      {leadActivities.map((activity) => (
+                      {leadActivities.map((activity) => {
+                        const when = !activity.is_completed && activity.scheduled_date ? activity.scheduled_date : activity.completed_date;
+                        return (
                         <tr key={activity.id}>
-                          <td>{activity.completed_date ? formatDjango(activity.completed_date, "M d, Y H:i") : "—"}</td>
+                          <td>
+                            {when ? formatDjango(when, "M d, Y H:i") : "—"}
+                            {!activity.is_completed && activity.scheduled_date ? <small className="text-muted d-block">Scheduled</small> : null}
+                          </td>
                           <td>{activity.lead.first_name} {activity.lead.last_name}</td>
                           <td>{shown(activity, "get_activity_type_display")}</td>
                           <td>{activity.subject}</td>
@@ -199,12 +268,17 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
                           <td>{activity.duration} min</td>
                           <td className="text-nowrap">
                             <Link className="btn btn-sm btn-info mr-1" href={reverse("lead_detail", activity.lead.id)}>View</Link>
-                            {!activity.is_completed ? <PostButton className="btn btn-sm btn-success mr-1" action={markActivityComplete.bind(null, activity.lead.id, activity.id)}>Complete</PostButton> : <span className="badge badge-success mr-1">Completed</span>}
+                            {!activity.is_completed ? (
+                              <Link className="btn btn-sm btn-success mr-1" href={`${reverse("edit_lead_activity", activity.lead.id, activity.id)}?attend=1`}>Attend</Link>
+                            ) : (
+                              <span className="badge badge-success mr-1">Completed</span>
+                            )}
                             <Link className="btn btn-sm btn-warning mr-1" href={reverse("edit_lead_activity", activity.lead.id, activity.id)}>Edit</Link>
                             <PostButton className="btn btn-sm btn-danger" confirm="Delete this activity?" action={deleteLeadActivity.bind(null, activity.lead.id, activity.id)}>Delete</PostButton>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -240,15 +314,21 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
                 <table className="table table-sm table-striped">
                   <thead><tr><th>When</th><th>Student</th><th>Type</th><th>Subject</th><th></th></tr></thead>
                   <tbody>
-                    {studentActivities.map((activity) => (
+                    {studentActivities.map((activity) => {
+                      const when = !activity.is_completed && activity.scheduled_date ? activity.scheduled_date : activity.completed_date;
+                      return (
                       <tr key={activity.id}>
-                        <td>{activity.completed_date ? formatDjango(activity.completed_date, "M d, Y H:i") : "—"}</td>
+                        <td>
+                          {when ? formatDjango(when, "M d, Y H:i") : "—"}
+                          {!activity.is_completed && activity.scheduled_date ? <small className="text-muted d-block">Scheduled</small> : null}
+                        </td>
                         <td><Link href={reverse("counsellor_view_admitted_student", activity.student.id)}>{activity.student.name}</Link></td>
                         <td>{shown(activity, "get_activity_type_display")}</td>
                         <td>{activity.subject}</td>
                         <td>{activity.is_completed ? <span className="badge badge-success">Completed</span> : <span className="badge badge-warning">Pending</span>}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -257,6 +337,6 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
           ) : null}
         </div>
       </section>
-    </>
+    </div>
   );
 }

@@ -5,4 +5,6 @@ export async function register() {
   // Hostinger often starts with `next start` (skips npm start). Apply schema on boot.
   const { applyPendingMigrations } = await import("./src/server/apply-migrations");
   void applyPendingMigrations();
+  const { startPortalAutoSync } = await import("./src/modules/integrations/portal-backfill.service");
+  startPortalAutoSync();
 }

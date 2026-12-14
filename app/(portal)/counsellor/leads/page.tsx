@@ -246,9 +246,6 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                             <Link className="btn-table-action btn-outline-primary" href={reverse("lead_detail", lead.id)}>
                               <i className="fas fa-eye" /> View
                             </Link>
-                            <Link className="btn-table-action btn-outline-secondary" href={reverse("edit_my_lead", lead.id)}>
-                              <i className="fas fa-pen" /> Edit
-                            </Link>
                             <Link
                               className="btn-table-action btn-outline-success"
                               href={`${reverse("add_lead_activity", lead.id)}${queryWithoutPage ? `?${queryWithoutPage}` : ""}`}

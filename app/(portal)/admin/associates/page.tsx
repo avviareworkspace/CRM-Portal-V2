@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
-import { isPortalBackfillConfigured, syncFromPortalDatabase } from "@/modules/integrations/portal-backfill.service";
+import { ensureRecentPortalSync, isPortalBackfillConfigured, syncFromPortalDatabase } from "@/modules/integrations/portal-backfill.service";
 import { requireAdmin } from "@/server/actor";
 import { flash } from "@/server/flash";
 
@@ -28,6 +28,7 @@ async function runPortalSync() {
 
 export default async function AdmissionAssociatesPage() {
   await requireAdmin();
+  await ensureRecentPortalSync();
   const canSyncPortal = isPortalBackfillConfigured();
 
   const [associates, leadStats, paidStats] = await Promise.all([

@@ -43,7 +43,7 @@ export async function markActivityComplete(leadId: number, activityId: number) {
   const { counsellor, lead, activity } = await ownedActivity(leadId, activityId);
   if (await isActivityFrozen(counsellor.id)) {
     await flash("error", counsellorActivityFrozenMessage());
-    redirect(await myLeadsRedirectPath());
+    redirect(safeReferer((await headers()).get("referer"), reverse("lead_detail", lead.id)));
   }
   try {
     await prisma.leadActivity.update({
@@ -55,14 +55,14 @@ export async function markActivityComplete(leadId: number, activityId: number) {
   } catch (err) {
     await flash("error", fail(err, "Could not update activity"));
   }
-  redirect(await myLeadsRedirectPath());
+  redirect(safeReferer((await headers()).get("referer"), reverse("lead_detail", lead.id)));
 }
 
 export async function deleteLeadActivity(leadId: number, activityId: number) {
   const { lead, activity } = await ownedActivity(leadId, activityId);
   await prisma.leadActivity.delete({ where: { id: activity.id } });
   await flash("success", "Activity deleted.");
-  redirect(reverse("lead_detail", lead.id));
+  redirect(safeReferer((await headers()).get("referer"), reverse("lead_detail", lead.id)));
 }
 
 export async function markFollowupComplete(leadId: number) {
@@ -74,7 +74,7 @@ export async function markFollowupComplete(leadId: number) {
   }
   if (await isActivityFrozen(counsellor.id)) {
     await flash("error", counsellorActivityFrozenMessage());
-    redirect(await myLeadsRedirectPath());
+    redirect(safeReferer((await headers()).get("referer"), reverse("lead_detail", lead.id)));
   }
   try {
     await prisma.leadActivity.create({
@@ -96,7 +96,7 @@ export async function markFollowupComplete(leadId: number) {
   } catch (err) {
     await flash("error", fail(err, "Could not complete visit"));
   }
-  redirect(await myLeadsRedirectPath());
+  redirect(safeReferer((await headers()).get("referer"), reverse("lead_detail", lead.id)));
 }
 
 export async function evaluateLeadScore(leadId: number) {

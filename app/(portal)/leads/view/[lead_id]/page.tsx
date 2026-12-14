@@ -167,7 +167,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                       </>
                     ) : null}
                     <tr><td><strong>Course Interested:</strong></td><td>{lead.course_interested || "Not provided"}</td></tr>
-                    <tr><td><strong>Industry:</strong></td><td>{lead.industry || "Not provided"}</td></tr>
+                    {lead.industry?.trim() ? <tr><td><strong>Industry:</strong></td><td>{lead.industry}</td></tr> : null}
                     <tr><td><strong>Address:</strong></td><td>{lead.address || "Not provided"}</td></tr>
                   </tbody>
                 </table>
@@ -349,7 +349,11 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                       const loggerName = presentedString(activity, "admin_logger_name");
                       return (
                         <tr key={activity.id}>
-                          <td className="text-nowrap">{formatStamp(activity.completed_date)}</td>
+                          <td className="text-nowrap">
+                            {!activity.is_completed && activity.scheduled_date
+                              ? `Scheduled: ${formatStamp(activity.scheduled_date)}`
+                              : formatStamp(activity.completed_date)}
+                          </td>
                           <td className="text-nowrap">{activity.edited_at ? formatStamp(activity.edited_at) : "—"}</td>
                           <td><span className="badge badge-primary">{presentedString(activity, "get_activity_type_display")}</span></td>
                           <td>{activity.subject || "—"}</td>

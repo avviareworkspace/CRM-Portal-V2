@@ -45,7 +45,9 @@ interface ActivitySource {
 }
 
 async function followupActivityType(source: ActivitySource): Promise<string> {
-  if (source.outcome.trim() === OUTCOME_VISIT_SCHEDULED) return "FOLLOW_UP";
+  if (source.outcome.trim() === OUTCOME_VISIT_SCHEDULED || source.next_action.trim() === VISIT_NEXT_ACTION_CODE) {
+    return "FOLLOW_UP";
+  }
   const na = source.next_action.trim();
   if (NEXT_ACTION_TO_ACTIVITY[na]) return NEXT_ACTION_TO_ACTIVITY[na];
   const valid = new Set((await activityTypeChoices()).map(([code]) => code));
@@ -58,7 +60,7 @@ async function followupSubject(source: ActivitySource, followupDate: Date | null
     if (followupDate) return `${customTitle.slice(0, 160)} — ${formatHumanDateTime(followupDate)}`.slice(0, 200);
     return customTitle.slice(0, 200);
   }
-  if (source.outcome.trim() === OUTCOME_VISIT_SCHEDULED && followupDate) {
+  if ((source.outcome.trim() === OUTCOME_VISIT_SCHEDULED || source.next_action.trim() === VISIT_NEXT_ACTION_CODE) && followupDate) {
     return `Scheduled visit — ${formatHumanDateTime(followupDate)}`;
   }
   const na = source.next_action.trim();
@@ -106,12 +108,13 @@ export async function createPendingFollowup(
 export async function applyActivityToLead(
   lead: { id: number; status: string },
   outcome: string,
-  options: { touchContact: boolean; followupDate: Date | null; isCompleted?: boolean },
+  options: { touchContact: boolean; followupDate: Date | null; isCompleted?: boolean; clearFollowupWhenNone?: boolean },
 ) {
   if (options.isCompleted === false) return;
   const data: Prisma.LeadUncheckedUpdateInput = { status: statusAfterOutcome(lead.status, outcome) };
   if (options.touchContact) data.last_contact_date = new Date();
-  if (options.followupDate && outcome.trim() === OUTCOME_VISIT_SCHEDULED) data.next_follow_up = options.followupDate;
+  if (options.followupDate) data.next_follow_up = options.followupDate;
+  else if (options.clearFollowupWhenNone) data.next_follow_up = null;
   await updateLead(lead.id, data);
 }
 

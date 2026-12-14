@@ -1,5 +1,6 @@
 import mariadb, { type ConnectionConfig } from "mariadb";
 import { readEnv } from "../../config/env";
+import { logger } from "../../lib/logger";
 import { leadWebhookConfig, upsertAvviarePortalEvent } from "./lead-webhook.service";
 
 interface PortalCounsellorRow {
@@ -106,7 +107,15 @@ export interface PortalBackfillResult {
   errors: string[];
 }
 
-export async function syncFromPortalDatabase(): Promise<PortalBackfillResult> {
+let inFlightSync: Promise<PortalBackfillResult> | null = null;
+let lastSuccessfulSyncAt: Date | null = null;
+let lastAttemptedSyncAt = 0;
+let autoSyncStarted = false;
+
+const AUTO_SYNC_INTERVAL_MS = 60_000;
+const ON_DEMAND_THROTTLE_MS = 20_000;
+
+async function runPortalSync(options: { since?: Date | null } = {}): Promise<PortalBackfillResult> {
   const portalUrl = readEnv("PORTAL_DATABASE_URL");
   if (!portalUrl) throw new Error("PORTAL_DATABASE_URL is not configured.");
 
@@ -149,6 +158,7 @@ export async function syncFromPortalDatabase(): Promise<PortalBackfillResult> {
       }
     }
 
+    const since = options.since ? new Date(options.since.getTime() - 5000) : null;
     const apps = await conn.query<PortalAppRow[]>(
       `SELECT
          a.id AS application_id,
@@ -181,7 +191,9 @@ export async function syncFromPortalDatabase(): Promise<PortalBackfillResult> {
        LEFT JOIN profiles p ON p.user_id = a.user_id
        LEFT JOIN programs pr ON pr.id = p.program
        LEFT JOIN counsellors c ON c.id = COALESCE(a.counsellor_id, p.counsellor_id, a.discount_counsellor_id)
+       ${since ? "WHERE a.updated_at >= ?" : ""}
        ORDER BY a.updated_at ASC`,
+      since ? [since] : [],
     );
 
     for (const row of apps) {
@@ -237,5 +249,54 @@ export async function syncFromPortalDatabase(): Promise<PortalBackfillResult> {
     await conn.end();
   }
 
+  lastSuccessfulSyncAt = new Date();
   return { associatesSynced, leadsCreated, leadsUpdated, errors };
+}
+
+/** Full or incremental sync from the Admission Portal DB, serialized so concurrent calls share one run. */
+export async function syncFromPortalDatabase(options: { incremental?: boolean } = {}): Promise<PortalBackfillResult> {
+  if (inFlightSync) return inFlightSync;
+  const since = options.incremental ? lastSuccessfulSyncAt : null;
+  lastAttemptedSyncAt = Date.now();
+  const job = runPortalSync({ since }).finally(() => {
+    if (inFlightSync === job) inFlightSync = null;
+  });
+  inFlightSync = job;
+  return job;
+}
+
+/** Throttled incremental sync for page loads so new Admission Portal leads appear automatically. */
+export async function ensureRecentPortalSync(): Promise<void> {
+  if (!isPortalBackfillConfigured()) return;
+  if (inFlightSync) {
+    await inFlightSync.catch(() => undefined);
+    return;
+  }
+  if (Date.now() - lastAttemptedSyncAt < ON_DEMAND_THROTTLE_MS) return;
+  try {
+    const result = await syncFromPortalDatabase({ incremental: true });
+    if (result.leadsCreated > 0 || result.leadsUpdated > 0) {
+      logger.info(
+        { leadsCreated: result.leadsCreated, leadsUpdated: result.leadsUpdated },
+        "auto-synced admission portal leads",
+      );
+    }
+  } catch (err) {
+    logger.warn({ err }, "automatic admission portal sync failed");
+  }
+}
+
+/** Starts background polling against PORTAL_DATABASE_URL so new leads arrive even without page visits. */
+export function startPortalAutoSync(): void {
+  if (autoSyncStarted || !isPortalBackfillConfigured()) return;
+  autoSyncStarted = true;
+  const initialTimer = setTimeout(() => {
+    void ensureRecentPortalSync();
+  }, 5000);
+  initialTimer.unref();
+
+  const interval = setInterval(() => {
+    void ensureRecentPortalSync();
+  }, AUTO_SYNC_INTERVAL_MS);
+  interval.unref();
 }

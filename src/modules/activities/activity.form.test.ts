@@ -144,4 +144,31 @@ describe("LeadActivityForm next action", () => {
     expect(form.activityData().is_completed).toBe(false);
     expect(form.activityData().scheduled_date).toBeInstanceOf(Date);
   });
+
+  it("attend mode defaults is_completed to true and clears placeholder description", async () => {
+    const form = await LeadActivityForm.create({
+      attend: true,
+      instance: {
+        id: 9,
+        lead_id: 1,
+        counsellor_id: 2,
+        activity_type: "CALL",
+        subject: "Callback — Dec 20",
+        description: "Follow-up from: Initial call",
+        outcome: "",
+        next_action: "",
+        scheduled_date: new Date("2026-12-20T10:00:00Z"),
+        completed_date: new Date("2026-12-14T10:00:00Z"),
+        updated_at: new Date(),
+        edited_at: null,
+        logged_by_admin_id: null,
+        duration: 0,
+        is_completed: false,
+      },
+    });
+    const markup = activityFormMarkup(form);
+    expect(markup).toContain('name="is_completed"');
+    expect(markup).toContain("checked");
+    expect(markup).not.toContain("Follow-up from: Initial call");
+  });
 });

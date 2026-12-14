@@ -216,9 +216,6 @@ export default async function LeadDetailPage({
             <Link className="btn btn-primary btn-sm" href={reverse("add_lead_activity", lead.id)}>
               <i className="fas fa-plus" /> Add activity
             </Link>
-            <Link className="btn btn-warning btn-sm" href={reverse("edit_my_lead", lead.id)}>
-              <i className="fas fa-pen" /> Edit profile
-            </Link>
           </div>
         </div>
       </header>
@@ -249,13 +246,6 @@ export default async function LeadDetailPage({
               <h3 className="crm-card-title">
                 <i className="fas fa-user crm-card-title-icon" /> Lead profile
               </h3>
-              <Link
-                href={reverse("edit_my_lead", lead.id)}
-                className="btn btn-sm btn-outline-primary"
-                style={{ borderRadius: "8px", fontWeight: 600 }}
-              >
-                Edit all fields
-              </Link>
             </div>
             <div className="crm-card-body">
               <h4 className="crm-section-title">Contact</h4>
@@ -327,21 +317,33 @@ export default async function LeadDetailPage({
                 </Field>
               </div>
 
-              <h4 className="crm-section-title">Career & value</h4>
-              <div className="crm-field-grid mb-4">
-                <Field label="Current role / position">{valueOrMuted(lead.position)}</Field>
-                <Field label="Industry">{valueOrMuted(lead.industry)}</Field>
-                <Field label="Website">{valueOrMuted(lead.website)}</Field>
-                <Field label="LinkedIn">{valueOrMuted(lead.linkedin)}</Field>
-                <Field label="Expected fee / value">
-                  {lead.expected_value && String(lead.expected_value) !== "0"
-                    ? String(lead.expected_value)
-                    : <span className="text-muted">Not provided</span>}
-                </Field>
-                <Field label="Conversion score">
-                  {lead.conversion_score != null ? `${lead.conversion_score}%` : <span className="text-muted">Not evaluated</span>}
-                </Field>
-              </div>
+              {(() => {
+                const hasCareer = Boolean(
+                  lead.position?.trim() ||
+                    lead.industry?.trim() ||
+                    lead.website?.trim() ||
+                    lead.linkedin?.trim() ||
+                    (lead.expected_value && String(lead.expected_value) !== "0" && String(lead.expected_value) !== "0.00"),
+                );
+                if (!hasCareer) return null;
+                return (
+                  <>
+                    <h4 className="crm-section-title">Career &amp; value</h4>
+                    <div className="crm-field-grid mb-4">
+                      {lead.position?.trim() ? <Field label="Current role / position">{lead.position}</Field> : null}
+                      {lead.industry?.trim() ? <Field label="Industry">{lead.industry}</Field> : null}
+                      {lead.website?.trim() ? <Field label="Website">{lead.website}</Field> : null}
+                      {lead.linkedin?.trim() ? <Field label="LinkedIn">{lead.linkedin}</Field> : null}
+                      {lead.expected_value && String(lead.expected_value) !== "0" && String(lead.expected_value) !== "0.00" ? (
+                        <Field label="Expected fee / value">{String(lead.expected_value)}</Field>
+                      ) : null}
+                      {lead.conversion_score != null ? (
+                        <Field label="Conversion score">{`${lead.conversion_score}%`}</Field>
+                      ) : null}
+                    </div>
+                  </>
+                );
+              })()}
 
               <h4 className="crm-section-title">Source & location</h4>
               <div className="crm-field-grid">
@@ -466,13 +468,6 @@ export default async function LeadDetailPage({
               <h3 className="crm-card-title">
                 <i className="fas fa-user-edit crm-card-title-icon" /> Profile change log
               </h3>
-              <Link
-                href={reverse("edit_my_lead", lead.id)}
-                className="btn btn-sm btn-outline-primary"
-                style={{ borderRadius: "8px", fontWeight: 600 }}
-              >
-                Edit details
-              </Link>
             </div>
             <div className="crm-card-body">
               {profileEdits.length === 0 ? (
@@ -557,28 +552,34 @@ export default async function LeadDetailPage({
                                     {activity.is_completed ? "Done" : "Pending"}
                                   </span>
                                   <span style={{ fontSize: "0.7rem", color: "#94a3b8", fontWeight: 500 }}>
-                                    {activity.completed_date ? formatDjango(activity.completed_date, "M d, Y H:i") : "—"}
+                                    {!activity.is_completed && activity.scheduled_date
+                                      ? `Scheduled: ${formatDjango(activity.scheduled_date, "M d, Y H:i")}`
+                                      : activity.completed_date
+                                        ? formatDjango(activity.completed_date, "M d, Y H:i")
+                                        : "—"}
                                   </span>
                                 </div>
                                 <div className="crm-activity-subject" title={activity.subject}>{activity.subject}</div>
                               </div>
                               <div className="crm-activity-actions">
-                                {!activity.is_completed ? (
-                                  <PostButton
+                                {!activity.is_completed && activity.counsellor_id === profile.id ? (
+                                  <Link
                                     className="btn btn-sm btn-success"
-                                    action={markActivityComplete.bind(null, lead.id, activity.id)}
+                                    href={`${reverse("edit_lead_activity", lead.id, activity.id)}?attend=1`}
                                   >
-                                    Complete
-                                  </PostButton>
+                                    Attend
+                                  </Link>
                                 ) : null}
                                 {activity.counsellor_id === profile.id ? (
                                   <>
-                                    <Link
-                                      className="btn btn-sm btn-outline-primary"
-                                      href={reverse("edit_lead_activity", lead.id, activity.id)}
-                                    >
-                                      Edit
-                                    </Link>
+                                    {activity.is_completed ? (
+                                      <Link
+                                        className="btn btn-sm btn-outline-primary"
+                                        href={reverse("edit_lead_activity", lead.id, activity.id)}
+                                      >
+                                        Edit
+                                      </Link>
+                                    ) : null}
                                     <PostButton
                                       className="btn btn-sm btn-outline-danger"
                                       confirm="Delete this activity?"
@@ -677,9 +678,6 @@ export default async function LeadDetailPage({
                       <i className="fas fa-briefcase" /> Create business / admission
                     </Link>
                   ) : null}
-                  <Link className="btn btn-outline-secondary" href={reverse("edit_my_lead", lead.id)}>
-                    <i className="fas fa-user-edit" /> Edit full profile
-                  </Link>
                   <Link className="btn btn-outline-secondary" href={reverse("request_lead_transfer", lead.id)}>
                     <i className="fas fa-share" /> Request transfer
                   </Link>

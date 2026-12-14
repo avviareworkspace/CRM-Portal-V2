@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { reverse } from "@/http/urls";
+import { formatDjango } from "@/lib/time";
 import { LeadActivityForm } from "@/modules/activities/activity.form";
 import {
   applyActivityToLead,
@@ -24,10 +25,16 @@ import { ownedActivity } from "../../../../../_lib/owned";
 
 export const metadata = { title: "Edit Activity" };
 
-async function save(leadId: number, activityId: number, _state: FormState, fd: FormData): Promise<FormState> {
+async function save(
+  leadId: number,
+  activityId: number,
+  attendMode: boolean,
+  _state: FormState,
+  fd: FormData,
+): Promise<FormState> {
   "use server";
   const { counsellor, lead, activity } = await ownedActivity(leadId, activityId);
-  const form = await LeadActivityForm.create({ ...(await formInput(fd)), instance: activity });
+  const form = await LeadActivityForm.create({ ...(await formInput(fd)), instance: activity, attend: attendMode });
   if (!(await form.isValid())) {
     await flash("error", "Please fill the form properly!");
     return { markup: activityFormMarkup(form) };
@@ -40,6 +47,7 @@ async function save(leadId: number, activityId: number, _state: FormState, fd: F
       touchContact: saved.is_completed,
       isCompleted: saved.is_completed,
       followupDate: form.hasNextAction() ? form.cleaned_data.followup_date : null,
+      clearFollowupWhenNone: !activity.is_completed && saved.is_completed,
     });
     if (form.hasNextAction() && form.cleaned_data.followup_date) {
       if (await isActivityFrozen(counsellor.id)) {
@@ -62,7 +70,7 @@ async function save(leadId: number, activityId: number, _state: FormState, fd: F
     return { markup: activityFormMarkup(form) };
   }
   for (const [level, text] of notices) await flash(level, text);
-  redirect(await myLeadsRedirectPath(recordFromFormData(fd)));
+  redirect(reverse("lead_detail", lead.id));
 }
 
 export default async function EditActivityPage({
@@ -77,14 +85,15 @@ export default async function EditActivityPage({
   const { lead: raw, activity: rawActivity } = await ownedActivity(requiredId(lead_id), requiredId(activity_id));
   const lead = presentLead(raw);
   const activity = presentActivity(rawActivity);
-  const blank = await LeadActivityForm.create({ instance: rawActivity });
+  const attendMode = query.attend === "1" || !rawActivity.is_completed;
+  const blank = await LeadActivityForm.create({ instance: rawActivity, attend: attendMode });
   const filters = myLeadFiltersFrom(query);
   return (
     <div className="crm-lead-page">
       <header className="crm-lead-header">
         <div className="crm-lead-header-top">
           <div>
-            <div className="crm-lead-id">{lead.lead_id} · Edit Activity</div>
+            <div className="crm-lead-id">{lead.lead_id} · {attendMode ? "Attend Follow-up" : "Edit Activity"}</div>
             <h1>{lead.first_name} {lead.last_name}</h1>
             <div className="crm-lead-header-meta">
               <StatusBadge code={lead.status} />
@@ -105,15 +114,23 @@ export default async function EditActivityPage({
       <div className="crm-card">
         <div className="crm-card-header">
           <h3 className="crm-card-title">
-            <i className="fas fa-edit mr-2 text-success" />
-            Edit Activity — {activity.subject}
+            <i className={`fas ${attendMode ? "fa-phone-volume" : "fa-edit"} mr-2 text-success`} />
+            {attendMode ? `Attend Follow-up — ${activity.subject}` : `Edit Activity — ${activity.subject}`}
           </h3>
         </div>
         <div className="crm-card-body">
+          {attendMode ? (
+            <div className="alert alert-light border mb-3" style={{ borderLeft: "3px solid #0B7200" }}>
+              <div className="small text-muted mb-1">
+                Scheduled task{rawActivity.scheduled_date ? ` for ${formatDjango(rawActivity.scheduled_date, "M d, Y H:i")}` : ""}
+              </div>
+              {rawActivity.description ? <div className="small">{rawActivity.description}</div> : null}
+            </div>
+          ) : null}
           <ActivityFormSection
-            action={save.bind(null, lead.id, activity.id)}
+            action={save.bind(null, lead.id, activity.id, attendMode)}
             markup={activityFormMarkup(blank)}
-            submitLabel="Update activity"
+            submitLabel={attendMode ? "Complete & save" : "Update activity"}
             cancelHref={reverse("lead_detail", lead.id)}
             extra={Object.entries(filters).map(([key, value]) => value ? <input key={key} type="hidden" name={key} value={value} /> : null)}
           />

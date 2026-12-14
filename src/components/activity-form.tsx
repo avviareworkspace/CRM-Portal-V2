@@ -67,6 +67,26 @@ function syncActivityFormUi(root: HTMLElement) {
       if (visitOpt) nextAction.value = visitOpt.value;
     }
   }
+
+  const isVisitNextAction = Boolean(
+    visitScheduled ||
+      (showNext &&
+        nextAction &&
+        (nextAction.value === "SCHEDULE_VISIT" ||
+          /visit scheduled|schedule visit/i.test(nextAction.selectedOptions?.[0]?.textContent ?? ""))),
+  );
+  const followupLabel = root.querySelector<HTMLLabelElement>('label[for="id_followup_date"]');
+  if (followupLabel) followupLabel.textContent = isVisitNextAction ? "Visit date and time" : "Next Follow-up Date";
+  const nextTitleGroup = root.querySelector<HTMLElement>("#id_next_action_title")?.closest<HTMLElement>(".form-group");
+  if (nextTitleGroup) {
+    nextTitleGroup.hidden = isVisitNextAction;
+    nextTitleGroup.style.display = isVisitNextAction ? "none" : "";
+  }
+  const followupNotesGroup = root.querySelector<HTMLElement>("#id_followup_notes")?.closest<HTMLElement>(".form-group");
+  if (followupNotesGroup) {
+    followupNotesGroup.hidden = isVisitNextAction;
+    followupNotesGroup.style.display = isVisitNextAction ? "none" : "";
+  }
 }
 
 function openVisitModal(root: HTMLElement) {
