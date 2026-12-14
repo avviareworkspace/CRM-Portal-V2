@@ -5,6 +5,8 @@ import { useState } from "react";
 
 interface LoginViewProps {
   errors: string[];
+  initialMode?: "email" | "phone";
+  initialIdentifier?: string;
 }
 
 export function PlatformShowcaseLeft() {
@@ -54,8 +56,10 @@ export function PlatformShowcaseLeft() {
   );
 }
 
-export function LoginView({ errors }: LoginViewProps) {
-  const [activeTab, setActiveTab] = useState<"email" | "phone">("email");
+export function LoginView({ errors, initialMode = "email", initialIdentifier = "" }: LoginViewProps) {
+  const [activeTab, setActiveTab] = useState<"email" | "phone">(initialMode);
+  const [emailValue, setEmailValue] = useState(initialMode === "email" ? initialIdentifier : "");
+  const [phoneValue, setPhoneValue] = useState(initialMode === "phone" ? initialIdentifier : "");
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -128,6 +132,8 @@ export function LoginView({ errors }: LoginViewProps) {
                   className="login-text-input"
                   placeholder="EMAIL ADDRESS"
                   autoComplete="username"
+                  value={emailValue}
+                  onChange={(e) => setEmailValue(e.target.value)}
                 />
               </div>
             ) : (
@@ -142,6 +148,8 @@ export function LoginView({ errors }: LoginViewProps) {
                   placeholder="PHONE NUMBER"
                   autoComplete="tel"
                   inputMode="tel"
+                  value={phoneValue}
+                  onChange={(e) => setPhoneValue(e.target.value)}
                 />
               </div>
             )}

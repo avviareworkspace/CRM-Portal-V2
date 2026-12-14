@@ -99,7 +99,7 @@ describe("login", () => {
     state.user = { id: 1, email: "admin@example.com", password: encoded, is_active: true, user_type: USER_TYPE_ADMIN, last_login: null };
     const wrong = await submit("admin@example.com", "nope");
     expect(pathname(wrong)).toBe("/");
-    expect(state.flashes).toContain("Invalid details");
+    expect(state.flashes).toContain("Invalid email/phone or password.");
     expect(state.sessions).toHaveLength(0);
 
     state.user = { id: 1, email: "admin@example.com", password: encoded, is_active: false, user_type: USER_TYPE_ADMIN, last_login: null };

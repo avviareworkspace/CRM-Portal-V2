@@ -25,9 +25,13 @@ export async function peekFlash(): Promise<FlashMessage[]> {
   return read(jar.get(COOKIE)?.value);
 }
 
+export function flashCookieValue(messages: FlashMessage[]): string {
+  return Buffer.from(JSON.stringify(messages)).toString("base64url");
+}
+
 export async function flash(level: FlashLevel, text: string): Promise<void> {
   const jar = await cookies();
   const pending = read(jar.get(COOKIE)?.value);
   pending.push({ level, text });
-  jar.set(COOKIE, Buffer.from(JSON.stringify(pending)).toString("base64url"), baseCookieOptions(60));
+  jar.set(COOKIE, flashCookieValue(pending), baseCookieOptions(60));
 }

@@ -99,6 +99,7 @@ export function proxy(request: NextRequest) {
     response.headers.set("Vary", "Cookie");
   }
   if (request.cookies.get("crmflash")) response.cookies.delete("crmflash");
+  if (request.cookies.get("login_prefill")) response.cookies.delete("login_prefill");
   return response;
 }
 
