@@ -2,10 +2,14 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: {
-    default: "Avviare CRM",
-    template: "%s | Avviare CRM",
+    default: "Avviare Educational Hub",
+    template: "Avviare Educational Hub | %s",
   },
-  icons: { icon: "/favicon.svg" },
+  icons: {
+    icon: "/static/assests/avviare-crest.png",
+    shortcut: "/static/assests/avviare-crest.png",
+    apple: "/static/assests/avviare-crest.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

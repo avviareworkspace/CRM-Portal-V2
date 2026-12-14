@@ -140,7 +140,13 @@ export async function Shell({ user, children }: { user: AuthUser; children: Reac
         </ul>
       </nav>
       <aside className="main-sidebar sidebar-dark-primary elevation-4">
-        <a href={home} className="brand-link">
+        <a href={home} className="brand-link d-flex align-items-center">
+          <img
+            src="/static/assests/avviare-crest.png"
+            alt="Avviare Educational Hub"
+            className="brand-image"
+            style={{ opacity: 0.96, maxHeight: "32px", width: "auto", borderRadius: "6px" }}
+          />
           <span className="brand-text">Avviare CRM</span>
         </a>
         <div className="sidebar">

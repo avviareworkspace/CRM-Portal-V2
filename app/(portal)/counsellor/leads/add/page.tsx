@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { reverse } from "@/http/urls";
-import { LeadForm } from "@/modules/leads/lead.forms";
+import { LeadForm, leadFormMarkup } from "@/modules/leads/lead.forms";
 import { createLead } from "@/modules/leads/lead.repository";
-import { formInput, formMarkup, type FormState } from "@/server/form";
+import { formInput, type FormState } from "@/server/form";
 import { flash } from "@/server/flash";
 import { Card, PageHeader } from "@/components/ui";
 import { ClientForm } from "@/components/client-form";
@@ -17,7 +17,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
   const form = await LeadForm.create("counsellor-create", await formInput(fd));
   if (!(await form.isValid())) {
     await flash("error", "Please correct the errors below.");
-    return { markup: formMarkup(form) };
+    return { markup: leadFormMarkup(form) };
   }
   let createdId = 0;
   let createdLeadId = "";
@@ -30,7 +30,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
     createdLeadId = created.lead_id;
   } catch (err) {
     await flash("error", fail(err, "Could not create lead"));
-    return { markup: formMarkup(form) };
+    return { markup: leadFormMarkup(form) };
   }
   await flash("success", `Lead created successfully. Lead ID: ${createdLeadId}`);
   redirect(reverse("lead_detail", createdId));
@@ -45,7 +45,7 @@ export default async function AddLeadPage() {
       <section className="content">
         <div className="container-fluid">
           <Card title="Add Lead">
-            <ClientForm action={save} markup={formMarkup(blank)} submitLabel="Save" />
+            <ClientForm action={save} markup={leadFormMarkup(blank)} submitLabel="Save" />
           </Card>
         </div>
       </section>

@@ -3,16 +3,15 @@ import {
   CharField,
   ChoiceField,
   DateTimeField,
-  DecimalField,
   EmailField,
   IntegerField,
   ModelChoiceField,
   TextField,
-  URLField,
   ValidationError,
   type Field,
 } from "../../forms/fields";
-import { Form, type FormInput } from "../../forms/form";
+import { Form, type BoundField, type FormInput } from "../../forms/form";
+import { SafeHtml, TemplateHtml, escapeHtml } from "../../forms/html";
 import type { Lead } from "../../generated/prisma/client";
 import { normalizeLeadPhone, placeholderLeadEmail } from "../../lib/phone";
 import { prisma } from "../../lib/prisma";
@@ -37,7 +36,6 @@ const COMMON_FIELDS = [
   "graduation_year",
   "graduation_college",
   "course_interested",
-  "industry",
   "source",
   "status",
   "priority",
@@ -50,9 +48,6 @@ const TAIL_FIELDS = [
   "state",
   "country",
   "postal_code",
-  "website",
-  "linkedin",
-  "expected_value",
   "next_follow_up",
 ] as const;
 
@@ -136,7 +131,6 @@ export class LeadForm extends Form<LeadCleaned> {
       graduation_year: new IntegerField({ label: "Graduation Year" }),
       graduation_college: new CharField({ maxLength: 200, label: "Graduation College" }),
       course_interested: new CharField({ maxLength: 200, label: "Course Interested" }),
-      industry: new CharField({ maxLength: 100, label: "Industry" }),
       source: new ModelChoiceField(
         sources.map((s) => ({ id: s.id, label: s.name })),
         { label: "Source", emptyLabel: this.variant === "counsellor-create" ? "Select lead source" : "---------" },
@@ -150,9 +144,6 @@ export class LeadForm extends Form<LeadCleaned> {
       state: new CharField({ maxLength: 100, label: "State" }),
       country: new CharField({ maxLength: 100, label: "Country" }),
       postal_code: new CharField({ maxLength: 30, label: "Postal Code" }),
-      website: new URLField({ label: "Website" }),
-      linkedin: new URLField({ label: "LinkedIn" }),
-      expected_value: new DecimalField({ label: "Expected Fee / Value", maxDigits: 12, decimalPlaces: 2 }),
       next_follow_up: new DateTimeField({ label: "Next follow up" }),
     };
 
@@ -178,7 +169,6 @@ export class LeadForm extends Form<LeadCleaned> {
       graduation_course: (v: string) => v.trim(),
       graduation_college: (v: string) => v.trim(),
       course_interested: (v: string) => v.trim(),
-      industry: (v: string) => v.trim(),
       address: (v: string) => v.trim(),
       city: (v: string) => v.trim(),
       state: (v: string) => v.trim(),
@@ -242,19 +232,19 @@ export class LeadForm extends Form<LeadCleaned> {
       graduation_status: graduationStatus,
       graduation_course: (graduated ? gradCourse || "Not Specified" : "Not Applicable").slice(0, 200),
       graduation_college: (graduated ? gradCollege || "Not Specified" : "Not Applicable").slice(0, 200),
-      graduation_year: c.graduation_year ?? null,
+      graduation_year: graduated ? (c.graduation_year ?? null) : null,
       is_graduated: graduated ? "YES" : "NO",
       course_interested: String(c.course_interested ?? "").slice(0, 200),
-      industry: String(c.industry ?? "").slice(0, 100),
+      industry: this.instance?.industry ?? "",
       notes: String(c.notes ?? ""),
       address: String(c.address ?? ""),
       city: String(c.city ?? "").slice(0, 100),
       state: String(c.state ?? "").slice(0, 100),
       country: String(c.country ?? "").slice(0, 100),
       postal_code: String(c.postal_code ?? "").slice(0, 30),
-      website: String(c.website ?? "").slice(0, 200),
-      linkedin: String(c.linkedin ?? "").slice(0, 200),
-      expected_value: c.expected_value ?? this.instance?.expected_value ?? 0,
+      website: this.instance?.website ?? "",
+      linkedin: this.instance?.linkedin ?? "",
+      expected_value: this.instance?.expected_value ?? 0,
       status: c.status,
       priority: c.priority,
       next_follow_up: c.next_follow_up ?? null,
@@ -268,4 +258,47 @@ export class LeadForm extends Form<LeadCleaned> {
     }
     return out;
   }
+}
+
+const GRADUATION_DETAIL_FIELDS = new Set(["graduation_course", "graduation_year", "graduation_college"]);
+
+function leadHelpHtml(help: unknown): string {
+  if (help === undefined || help === null || help === "") return "";
+  if (help instanceof SafeHtml || help instanceof TemplateHtml) return String(help);
+  return `<small class="form-text text-muted">${escapeHtml(help)}</small>`;
+}
+
+function leadFieldGroup(bound: BoundField): string {
+  return `<div class="form-group">${bound.label_tag.html()}${bound.html()}${bound.errors.html()}${leadHelpHtml(bound.help_text)}</div>`;
+}
+
+/** Lead form markup with a collapsible wrapper for graduation details when Graduation Status is NO. */
+export function leadFormMarkup(form: Form): string {
+  const parts: string[] = [];
+  const nonField = form.non_field_errors.html();
+  if (nonField) parts.push(nonField);
+  for (const hidden of form.hidden_fields) parts.push(hidden.html());
+
+  const byName = new Map(form.visible_fields.map((bound) => [bound.name, bound]));
+  const gradStatus = String(byName.get("graduation_status")?.value ?? "NO").toUpperCase();
+  const hasGradErrors = ["graduation_course", "graduation_year", "graduation_college"].some(
+    (name) => (byName.get(name)?.errors.length ?? 0) > 0,
+  );
+  const showGrad = gradStatus === "YES" || hasGradErrors;
+
+  let gradOpened = false;
+  let gradClosed = false;
+  for (const bound of form.visible_fields) {
+    const isGradDetail = GRADUATION_DETAIL_FIELDS.has(bound.name);
+    if (isGradDetail && !gradOpened) {
+      parts.push(`<div id="lead-graduation-fields"${showGrad ? "" : ' hidden style="display:none;"'}>`);
+      gradOpened = true;
+    } else if (!isGradDetail && gradOpened && !gradClosed) {
+      parts.push("</div>");
+      gradClosed = true;
+    }
+    parts.push(leadFieldGroup(bound));
+  }
+  if (gradOpened && !gradClosed) parts.push("</div>");
+  return parts.join("");
 }

@@ -14,6 +14,7 @@ import { BodyClass } from "../../src/components/client-form";
 import { PlatformShowcaseLeft } from "../../src/components/login-view";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Forgot Password" };
 
 const RESET_WINDOW_SECONDS = 15 * 60;
 const RESET_IP_LIMIT = 5;

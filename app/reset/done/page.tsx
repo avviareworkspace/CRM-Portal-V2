@@ -4,6 +4,7 @@ import { PlatformShowcaseLeft } from "../../../src/components/login-view";
 import { peekFlash } from "../../../src/server/flash";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Password Reset Complete" };
 
 export default async function PasswordResetCompletePage() {
   const messages = await peekFlash();

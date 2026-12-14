@@ -77,7 +77,7 @@ describe("LeadForm Avviare fields", () => {
     expect(data.graduation_year).toBe(2024);
     expect(data.graduation_college).toBe("Delhi University");
     expect(data.course_interested).toBe("MBA");
-    expect(data.industry).toBe("Education");
+    expect(data.industry).toBe("");
     expect(data.city).toBe("Noida");
     expect(data.address).toBe("Sector 62, Noida");
     expect(data.source_id).toBe(1);
@@ -107,5 +107,16 @@ describe("LeadForm Avviare fields", () => {
     expect(data.graduation_course).toBe("Not Applicable");
     expect(data.graduation_college).toBe("Not Applicable");
     expect(data.course_interested).toBe("BBA");
+  });
+
+  it("omits Industry, Website, LinkedIn, Expected Value and hides graduation fields when NO", async () => {
+    const { LeadForm, leadFormMarkup } = await import("./lead.forms");
+    const form = await LeadForm.create("admin");
+    const markup = leadFormMarkup(form);
+    expect(markup).not.toContain('name="industry"');
+    expect(markup).not.toContain('name="website"');
+    expect(markup).not.toContain('name="linkedin"');
+    expect(markup).not.toContain('name="expected_value"');
+    expect(markup).toContain('id="lead-graduation-fields" hidden style="display:none;"');
   });
 });

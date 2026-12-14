@@ -4,10 +4,10 @@ import { ClientForm } from "@/components/client-form";
 import { Card, PageHeader } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { createLead } from "@/modules/leads/lead.repository";
-import { LeadForm } from "@/modules/leads/lead.forms";
+import { LeadForm, leadFormMarkup } from "@/modules/leads/lead.forms";
 import { requireAdmin } from "@/server/actor";
 import { flash } from "@/server/flash";
-import { formInput, formMarkup, type FormState } from "@/server/form";
+import { formInput, type FormState } from "@/server/form";
 import { failureText } from "../format";
 
 export const metadata = { title: "Add Lead" };
@@ -18,7 +18,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
   const form = await LeadForm.create("admin", await formInput(fd));
   if (!(await form.isValid())) {
     await flash("error", "Please fill the form properly!");
-    return { markup: formMarkup(form) };
+    return { markup: leadFormMarkup(form) };
   }
   try {
     const lead = await createLead(form.leadData() as never);
@@ -27,7 +27,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
   } catch (err) {
     unstable_rethrow(err);
     await flash("error", failureText("Could not add lead", err));
-    return { markup: formMarkup(form) };
+    return { markup: leadFormMarkup(form) };
   }
 }
 
@@ -40,7 +40,7 @@ export default async function AddLeadPage() {
       <section className="content">
         <div className="container-fluid">
           <Card title="Add New Lead">
-            <ClientForm action={save} markup={formMarkup(form)} submitLabel="Add Lead" />
+            <ClientForm action={save} markup={leadFormMarkup(form)} submitLabel="Add Lead" />
             <Link href={reverse("manage_leads")} className="btn btn-secondary mt-3">
               Cancel
             </Link>

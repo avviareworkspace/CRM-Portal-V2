@@ -5,13 +5,13 @@ import { Card, PageHeader } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
 import { logLeadProfileChanges } from "@/modules/leads/field-history";
-import { LeadForm } from "@/modules/leads/lead.forms";
+import { LeadForm, leadFormMarkup } from "@/modules/leads/lead.forms";
 import { updateLead } from "@/modules/leads/lead.repository";
 import { logStatusChange } from "@/modules/leads/status-history";
 import { presentLead } from "@/modules/presenters";
 import { requireAdmin } from "@/server/actor";
 import { flash } from "@/server/flash";
-import { formInput, formMarkup, type FormState } from "@/server/form";
+import { formInput, type FormState } from "@/server/form";
 import { requiredId } from "@/server/request";
 import { failureText } from "../../format";
 
@@ -32,7 +32,7 @@ export default async function EditLeadPage({ params }: { params: Promise<{ lead_
     const form = await LeadForm.create("admin", { ...(await formInput(fd)), instance: current });
     if (!(await form.isValid())) {
       await flash("error", "Please fill the form properly!");
-      return { markup: formMarkup(form) };
+      return { markup: leadFormMarkup(form) };
     }
     try {
       const updated = await updateLead(current.id, form.leadData() as never);
@@ -52,7 +52,7 @@ export default async function EditLeadPage({ params }: { params: Promise<{ lead_
     } catch (err) {
       unstable_rethrow(err);
       await flash("error", failureText("Could not update lead", err));
-      return { markup: formMarkup(form) };
+      return { markup: leadFormMarkup(form) };
     }
   }
 
@@ -63,7 +63,7 @@ export default async function EditLeadPage({ params }: { params: Promise<{ lead_
       <section className="content">
         <div className="container-fluid">
           <Card title={`Edit Lead: ${lead.first_name} ${lead.last_name}`}>
-            <ClientForm action={save} markup={formMarkup(form)} submitLabel="Update Lead" />
+            <ClientForm action={save} markup={leadFormMarkup(form)} submitLabel="Update Lead" />
             <Link href={reverse("manage_leads")} className="btn btn-secondary mt-3">
               Cancel
             </Link>

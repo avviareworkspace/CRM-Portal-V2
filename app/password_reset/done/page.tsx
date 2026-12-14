@@ -2,6 +2,8 @@ import Link from "next/link";
 import { BodyClass } from "../../../src/components/client-form";
 import { PlatformShowcaseLeft } from "../../../src/components/login-view";
 
+export const metadata = { title: "Password Reset Sent" };
+
 export default function PasswordResetDonePage() {
   return (
     <>

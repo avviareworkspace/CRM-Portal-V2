@@ -4,11 +4,11 @@ import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
 import { logDataAccess } from "@/modules/leads/audit";
 import { logLeadProfileChanges } from "@/modules/leads/field-history";
-import { LeadForm } from "@/modules/leads/lead.forms";
+import { LeadForm, leadFormMarkup } from "@/modules/leads/lead.forms";
 import { updateLead } from "@/modules/leads/lead.repository";
 import { logStatusChange } from "@/modules/leads/status-history";
 import { presentLead } from "@/modules/presenters";
-import { formInput, formMarkup, type FormState } from "@/server/form";
+import { formInput, type FormState } from "@/server/form";
 import { flash } from "@/server/flash";
 import { requiredId } from "@/server/request";
 import { ClientForm } from "@/components/client-form";
@@ -23,7 +23,7 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
   const form = await LeadForm.create("counsellor-edit", { ...(await formInput(fd)), instance: lead });
   if (!(await form.isValid())) {
     await flash("error", "Please correct the errors below.");
-    return { markup: formMarkup(form) };
+    return { markup: leadFormMarkup(form) };
   }
   try {
     const oldStatus = lead.status;
@@ -36,7 +36,7 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
     ]);
   } catch (err) {
     await flash("error", fail(err, "Could not update lead"));
-    return { markup: formMarkup(form) };
+    return { markup: leadFormMarkup(form) };
   }
   await flash("success", "Lead details updated successfully.");
   redirect(reverse("lead_detail", lead.id));
@@ -80,7 +80,7 @@ export default async function EditLeadPage({ params }: { params: Promise<{ lead_
           <p className="text-muted mb-3" style={{ fontSize: "0.88rem" }}>
             Update contact, academic, and counselling fields for this assigned lead. Every save is recorded in the profile change log.
           </p>
-          <ClientForm action={save.bind(null, lead.id)} markup={formMarkup(blank)} submitLabel="Save lead details" />
+          <ClientForm action={save.bind(null, lead.id)} markup={leadFormMarkup(blank)} submitLabel="Save lead details" />
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ import { BodyClass } from "../../../../src/components/client-form";
 import { PlatformShowcaseLeft } from "../../../../src/components/login-view";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Reset Password" };
 
 export default async function PasswordResetConfirmPage({
   params,

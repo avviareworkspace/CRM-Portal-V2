@@ -7,6 +7,7 @@ import { homeFor } from "../src/server/auth";
 import { peekFlash } from "../src/server/flash";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Login" };
 
 function readPrefill(raw: string | undefined): { mode: "email" | "phone"; value: string } {
   if (!raw) return { mode: "email", value: "" };
