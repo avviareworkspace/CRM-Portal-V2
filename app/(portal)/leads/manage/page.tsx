@@ -11,7 +11,7 @@ import { adminCan } from "@/server/auth";
 import { readSearch, type SearchParams } from "@/server/request";
 import { DELETE_ALL_CONFIRM_PHRASE } from "../format";
 import { ConfirmButton, SelectAll } from "./controls";
-import { bulkDeleteLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
+import { assignSelectedLeads, bulkDeleteLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
 
 export const metadata = { title: "Manage Leads" };
 
@@ -358,12 +358,40 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                   </tbody>
                 </table>
               </div>
-              <ConfirmButton formAction={openBulkTransfer} className="btn btn-warning mt-2 mr-2">
-                Transfer Selected
-              </ConfirmButton>
-              <ConfirmButton className="btn btn-danger mt-2" confirm="Are you sure you want to delete the selected leads?">
-                Delete Selected
-              </ConfirmButton>
+              <div className="d-flex flex-wrap align-items-center mt-3" style={{ gap: "0.5rem" }}>
+                <div className="d-flex flex-wrap align-items-center" style={{ gap: "0.4rem" }}>
+                  <select
+                    name="assign_counsellor_id"
+                    aria-label="Assign selected leads to counsellor"
+                    className="form-control form-control-sm"
+                    style={{ width: "auto", minWidth: "220px" }}
+                    defaultValue=""
+                  >
+                    <option value="">— Select Counsellor to Assign —</option>
+                    {counsellors.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {fullName(c.admin)} ({c.employee_id})
+                      </option>
+                    ))}
+                    <option value="unassign">Unassign selected</option>
+                  </select>
+                  <ConfirmButton
+                    formAction={assignSelectedLeads}
+                    className="btn btn-success btn-sm"
+                    confirm="Assign the selected leads to the chosen counsellor?"
+                  >
+                    <i className="fas fa-user-check mr-1" /> Assign Selected
+                  </ConfirmButton>
+                </div>
+                <ConfirmButton formAction={openBulkTransfer} className="btn btn-warning btn-sm">
+                  Transfer Selected
+                </ConfirmButton>
+                {canDelete ? (
+                  <ConfirmButton className="btn btn-danger btn-sm" confirm="Are you sure you want to delete the selected leads?">
+                    Delete Selected
+                  </ConfirmButton>
+                ) : null}
+              </div>
             </form>
             <div className="mt-3">
               <Pager page={leads} path={reverse("manage_leads")} query={filters} />

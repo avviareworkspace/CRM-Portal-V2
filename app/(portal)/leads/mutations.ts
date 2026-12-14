@@ -3,6 +3,8 @@
 import { unstable_rethrow, notFound, redirect } from "next/navigation";
 import { executeAcademicRouting } from "@/modules/ai/ai.service";
 import { assignLeads, UNASSIGNED_ASSIGN_BATCH, unassignedAssignmentMessage } from "@/modules/leads/assignment.service";
+import { notifyLeadsAssigned } from "@/modules/notifications/assignment-notifications";
+import { fullName } from "@/modules/presenters";
 import { deleteLeads } from "@/modules/leads/lead.repository";
 import { extractManageLeadFilters } from "@/modules/leads/lead.queries";
 import { invalidateAdminDashboard } from "@/modules/dashboard/cache-keys";
@@ -122,6 +124,76 @@ export async function openBulkTransfer(fd: FormData): Promise<void> {
   }
   const qs = new URLSearchParams({ transfer_scope: "selected", lead_ids: ids.join(",") });
   redirect(`${reverse("bulk_transfer_leads")}?${qs.toString()}`);
+}
+
+export async function assignSelectedLeads(fd: FormData): Promise<void> {
+  await requireAdmin();
+  const body = recordFromFormData(fd);
+  const ids = idList(fieldList(body, "lead_ids"));
+  if (!ids.length) {
+    await flash("warning", "No leads selected for assignment.");
+    redirect(reverse("manage_leads"));
+  }
+  const rawCounsellor = field(body, "assign_counsellor_id").trim();
+  if (!rawCounsellor) {
+    await flash("warning", "Please select a counsellor to assign the selected leads.");
+    redirect(reverse("manage_leads"));
+  }
+  try {
+    if (rawCounsellor === "unassign") {
+      const { count } = await prisma.lead.updateMany({
+        where: { id: { in: ids }, assigned_counsellor_id: { not: null } },
+        data: { assigned_counsellor_id: null },
+      });
+      await invalidateAdminDashboard();
+      await flash("success", count > 0 ? `Unassigned ${count} lead(s).` : "Selected leads were already unassigned.");
+      redirect(reverse("manage_leads"));
+    }
+
+    if (!/^\d+$/.test(rawCounsellor)) {
+      await flash("error", "Selected counsellor is invalid.");
+      redirect(reverse("manage_leads"));
+    }
+    const counsellorId = Number(rawCounsellor);
+    const counsellor = await prisma.counsellor.findFirst({
+      where: { id: counsellorId, is_active: true },
+      include: { admin: true },
+    });
+    if (!counsellor) {
+      await flash("error", "Selected counsellor is invalid or inactive.");
+      redirect(reverse("manage_leads"));
+    }
+
+    const targets = await prisma.lead.findMany({
+      where: { id: { in: ids }, OR: [{ assigned_counsellor_id: null }, { assigned_counsellor_id: { not: counsellor.id } }] },
+      select: {
+        id: true,
+        first_name: true,
+        last_name: true,
+        lead_id: true,
+        source_id: true,
+        assigned_counsellor_id: true,
+        source: { select: { name: true } },
+      },
+    });
+    if (!targets.length) {
+      await flash("info", `Selected leads are already assigned to ${fullName(counsellor.admin)}.`);
+      redirect(reverse("manage_leads"));
+    }
+
+    await prisma.lead.updateMany({
+      where: { id: { in: targets.map((lead) => lead.id) } },
+      data: { assigned_counsellor_id: counsellor.id },
+    });
+    for (const lead of targets) lead.assigned_counsellor_id = counsellor.id;
+    await notifyLeadsAssigned(targets);
+    await invalidateAdminDashboard();
+    await flash("success", `Assigned ${targets.length} lead(s) to ${fullName(counsellor.admin)}.`);
+  } catch (err) {
+    unstable_rethrow(err);
+    await flash("error", failureText("Could not assign selected leads", err));
+  }
+  redirect(reverse("manage_leads"));
 }
 
 export async function assignUnassigned(fd: FormData): Promise<void> {
