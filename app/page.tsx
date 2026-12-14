@@ -32,7 +32,7 @@ export default async function LoginPage() {
   return (
     <>
       <BodyClass name="login-custom-body" />
-      <link rel="stylesheet" href="/static/assests/css/custom_login.css" />
+      <link rel="stylesheet" href="/static/assests/css/custom_login.css?v=20261214" precedence="default" />
       <LoginView errors={errors} initialMode={prefill.mode} initialIdentifier={prefill.value} />
     </>
   );

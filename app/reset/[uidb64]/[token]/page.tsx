@@ -71,7 +71,7 @@ export default async function PasswordResetConfirmPage({
   return (
     <>
       <BodyClass name="login-custom-body" />
-      <link rel="stylesheet" href="/static/assests/css/custom_login.css" />
+      <link rel="stylesheet" href="/static/assests/css/custom_login.css?v=20261214" precedence="default" />
       <div className="login-split-page">
         <PlatformShowcaseLeft />
         <section className="login-split-right" aria-label="Set New Password">

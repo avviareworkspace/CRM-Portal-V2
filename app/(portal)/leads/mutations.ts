@@ -16,10 +16,13 @@ import { recordFromFormData } from "@/server/form";
 import { requiredId } from "@/server/request";
 import { DELETE_ALL_CONFIRM_PHRASE, failureText } from "./format";
 
-export async function deleteLead(leadId: number): Promise<void> {
+export async function deleteLead(leadId: number, _fd?: FormData): Promise<void> {
   await requirePermission("delete");
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } });
-  if (!lead) notFound();
+  if (!lead) {
+    await flash("warning", "Lead was already deleted or not found.");
+    redirect(reverse("manage_leads"));
+  }
   try {
     await deleteLeads({ id: lead.id });
     await flash("success", "Lead deleted successfully!");
@@ -31,7 +34,12 @@ export async function deleteLead(leadId: number): Promise<void> {
 }
 
 export async function deleteListedLead(fd: FormData): Promise<void> {
-  await deleteLead(requiredId(field(recordFromFormData(fd), "lead_id")));
+  const raw = field(recordFromFormData(fd), "lead_id");
+  if (!raw || !/^\d+$/.test(raw)) {
+    await flash("error", "Could not determine which lead to delete.");
+    redirect(reverse("manage_leads"));
+  }
+  await deleteLead(Number(raw));
 }
 
 export async function bulkDeleteLeads(fd: FormData): Promise<void> {
@@ -76,12 +84,18 @@ export async function deleteAllLeads(fd: FormData): Promise<void> {
 export async function deleteLeadActivity(leadId: number, activityId: number): Promise<void> {
   await requireSuperadmin();
   const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } });
-  if (!lead) notFound();
+  if (!lead) {
+    await flash("warning", "Lead was not found.");
+    redirect(reverse("manage_leads"));
+  }
   const activity = await prisma.leadActivity.findFirst({
     where: { id: activityId, lead_id: leadId },
     select: { id: true },
   });
-  if (!activity) notFound();
+  if (!activity) {
+    await flash("warning", "Activity was already deleted or not found.");
+    redirect(reverse("admin_view_lead", leadId));
+  }
   await prisma.leadActivity.delete({ where: { id: activity.id } });
   await flash("success", "Activity deleted.");
   redirect(reverse("admin_view_lead", leadId));

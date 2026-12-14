@@ -11,7 +11,7 @@ import { adminCan } from "@/server/auth";
 import { readSearch, type SearchParams } from "@/server/request";
 import { DELETE_ALL_CONFIRM_PHRASE } from "../format";
 import { ConfirmButton, SelectAll } from "./controls";
-import { bulkDeleteLeads, deleteAllLeads, deleteListedLead, openBulkTransfer } from "../mutations";
+import { bulkDeleteLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
 
 export const metadata = { title: "Manage Leads" };
 
@@ -342,9 +342,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                               </Link>
                               {canDelete ? (
                                 <ConfirmButton
-                                  formAction={deleteListedLead}
-                                  name="lead_id"
-                                  value={String(lead.id)}
+                                  formAction={deleteLead.bind(null, lead.id)}
                                   className="btn btn-table-action btn-outline-danger"
                                   confirm="Are you sure you want to delete this lead?"
                                   title="Delete Lead"
