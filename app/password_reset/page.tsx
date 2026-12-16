@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { logger } from "../../src/lib/logger";
 import { sendMail } from "../../src/lib/mailer";
 import { prisma } from "../../src/lib/prisma";
@@ -39,12 +39,38 @@ async function requestReset(formData: FormData) {
     recordRateLimitHit(rateLimitKey("reset-req-cooldown", email), 1, RESET_COOLDOWN_SECONDS),
   ]);
   if (emailHit.limited || cooldownHit.limited) {
-    logger.warn({ ip }, "password reset request throttled for email");
-    redirect("/password_reset/done/");
+    const waitSeconds = Math.max(emailHit.limited ? emailHit.retryAfterSeconds : 0, cooldownHit.limited ? cooldownHit.retryAfterSeconds : 0);
+    logger.warn({ ip, waitSeconds }, "password reset request throttled for email");
+    await flash("error", `Too many password reset requests. Please try again in ${formatFreezeTime(waitSeconds)}.`);
+    redirect("/password_reset/");
+  }
+
+  let users: Array<{
+    id: number;
+    email: string;
+    password: string;
+    last_login: Date | null;
+    first_name: string;
+    last_name: string;
+  }> = [];
+  try {
+    users = await prisma.user.findMany({
+      where: { email, is_active: true },
+      select: { id: true, email: true, password: true, last_login: true, first_name: true, last_name: true },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    logger.error({ err }, "password reset user lookup failed");
+    await flash("error", "Could not process password reset request right now.");
+    redirect("/password_reset/");
+  }
+
+  if (users.length === 0) {
+    await flash("error", "No user found.");
+    redirect("/password_reset/");
   }
 
   try {
-    const users = await prisma.user.findMany({ where: { email, is_active: true } });
     const h = await headers();
     const origin = publicOrigin(new Request("http://127.0.0.1/password_reset/", { headers: h }));
 
@@ -66,6 +92,7 @@ async function requestReset(formData: FormData) {
       await sendMail(user.email, `Password reset on ${new URL(origin).host}`, body);
     }
   } catch (err) {
+    unstable_rethrow(err);
     logger.error({ err }, "password reset email sending failed (check SMTP settings)");
   }
   redirect("/password_reset/done/");
