@@ -1,4 +1,5 @@
 import { reverse } from "../../http/urls";
+import { parseCounsellorReplyNotification } from "./coordination";
 
 const ASSIGN_MSG_RE = /^New lead assigned: ([\s\S]+?) — Source: ([\s\S]+?)(?: \[lead:(\d+):(\d+)\])?$/;
 const BULK_ASSIGN_MSG_RE = /^New leads assigned: (\d+) — Sources: ([\s\S]+?)(?: \[bulk:([^\]]+)\])?$/;
@@ -34,6 +35,15 @@ export function presentNotificationMessage(message: string): NotificationDisplay
       body: `Sources: ${sources}`,
       href: reverse("my_leads"),
       kind: "bulk_assignment",
+    };
+  }
+  const adminReply = parseCounsellorReplyNotification(text);
+  if (adminReply.isAdminReply) {
+    return {
+      title: `Admin reply${adminReply.leadCode ? ` · ${adminReply.leadCode}` : ""}`,
+      body: adminReply.body,
+      href: adminReply.leadId ? reverse("lead_detail", adminReply.leadId) : null,
+      kind: "system",
     };
   }
   return {

@@ -79,9 +79,16 @@ export function proxy(request: NextRequest) {
     ? workerContentSecurityPolicy()
     : contentSecurityPolicy(nonce, process.env.NODE_ENV ?? "development");
   const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("x-crm-flash");
+  requestHeaders.delete("x-login-prefill");
   requestHeaders.set("x-pathname", pathname);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", policy);
+
+  const flashCookie = request.cookies.get("crmflash")?.value;
+  if (flashCookie) requestHeaders.set("x-crm-flash", flashCookie);
+  const prefillCookie = request.cookies.get("login_prefill")?.value;
+  if (prefillCookie) requestHeaders.set("x-login-prefill", prefillCookie);
 
   const isPublic = PUBLIC.some((re) => re.test(pathname));
   if (!isPublic && !request.cookies.get("sessionid")) {

@@ -102,15 +102,17 @@ export async function POST(request: Request) {
     }
     const remaining = Math.min(ipHit.remaining, acctHit ? acctHit.remaining : ipHit.remaining);
     const hint = remaining > 0 && remaining <= 2 ? ` (${remaining} attempt${remaining === 1 ? "" : "s"} remaining before temporary lockout)` : "";
-    const message = `Invalid email/phone or password.${hint}`;
+    const message = !user ? `No user found.${hint}` : `Invalid email/phone or password.${hint}`;
     await flash("error", message);
     const response = redirectWithPublicOrigin("/", request);
     const encodedFlash = Buffer.from(JSON.stringify([{ level: "error", text: message }])).toString("base64url");
     response.cookies.set("crmflash", encodedFlash, baseCookieOptions(60));
-    const prefillValue = phone ? phone : email;
+    const mode = phone && !email ? "phone" : "email";
+    const prefillValue = user ? (phone ? phone : email) : "";
     if (prefillValue) {
-      const mode = phone && !email ? "phone" : "email";
       response.cookies.set("login_prefill", Buffer.from(JSON.stringify({ mode, value: prefillValue })).toString("base64url"), baseCookieOptions(60));
+    } else {
+      response.cookies.delete("login_prefill");
     }
     return response;
   }

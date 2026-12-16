@@ -109,8 +109,10 @@ describe("login", () => {
     expect(state.sessions).toHaveLength(0);
 
     state.user = null;
+    state.flashes = [];
     const missing = await submit("nobody@example.com", "correct-horse");
     expect(pathname(missing)).toBe("/");
+    expect(state.flashes).toContain("No user found.");
     expect(state.sessions).toHaveLength(0);
   });
 

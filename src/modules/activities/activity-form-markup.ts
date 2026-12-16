@@ -7,8 +7,17 @@ function helpHtml(help: unknown): string {
   return `<small class="form-text text-muted">${escapeHtml(help)}</small>`;
 }
 
+const CONDITIONALLY_REQUIRED = new Set(["scheduled_date", "outcome_other", "next_action", "followup_date"]);
+
+function labelWithRequiredStar(bound: BoundField): string {
+  const html = bound.label_tag.html();
+  if (!bound.field.required && !CONDITIONALLY_REQUIRED.has(bound.name)) return html;
+  const star = '<span class="text-danger ml-1" aria-hidden="true">*</span>';
+  return html.includes("</label>") ? html.replace("</label>", `${star}</label>`) : `${html}${star}`;
+}
+
 function fieldGroup(bound: BoundField): string {
-  return `<div class="form-group">${bound.label_tag.html()}${bound.html()}${bound.errors.html()}${helpHtml(bound.help_text)}</div>`;
+  return `<div class="form-group">${labelWithRequiredStar(bound)}${bound.html()}${bound.errors.html()}${helpHtml(bound.help_text)}</div>`;
 }
 
 /**
@@ -17,6 +26,8 @@ function fieldGroup(bound: BoundField): string {
  */
 export function activityFormMarkup(form: Form): string {
   const byName = new Map(form.visible_fields.map((bound) => [bound.name, bound]));
+  const typedForm = form as { instance?: unknown; attend?: boolean };
+  const hideCompletionFields = typedForm.instance == null || Boolean(typedForm.attend);
   const parts: string[] = [];
   const nonField = form.non_field_errors.html();
   if (nonField) parts.push(nonField);
@@ -29,13 +40,9 @@ export function activityFormMarkup(form: Form): string {
     parts.push(`<div class="crm-activity-form-grid">${topGrid.map((bound) => fieldGroup(bound)).join("")}</div>`);
   }
 
-  const order = [
-    "description",
-    "duration",
-    "is_completed",
-    "scheduled_date",
-    "outcome_preset",
-  ];
+  const order = hideCompletionFields
+    ? ["description", "duration", "outcome_preset"]
+    : ["description", "duration", "is_completed", "scheduled_date", "outcome_preset"];
   for (const name of order) {
     const bound = byName.get(name);
     if (!bound) continue;
@@ -53,7 +60,11 @@ export function activityFormMarkup(form: Form): string {
 
   const outcomeOther = byName.get("outcome_other");
   if (outcomeOther) {
-    parts.push(`<div id="outcome-other-wrap" class="activity-outcome-other-wrap" style="display:none;">${fieldGroup(outcomeOther)}</div>`);
+    const outcomeVal = String(byName.get("outcome_preset")?.value ?? "");
+    const showOther = outcomeVal === "__OTHER__" || outcomeOther.errors.length > 0;
+    parts.push(
+      `<div id="outcome-other-wrap" class="activity-outcome-other-wrap"${showOther ? "" : ' hidden style="display:none;"'}>${fieldGroup(outcomeOther)}</div>`,
+    );
   }
 
   const hasNext = byName.get("has_next_action");
@@ -63,7 +74,7 @@ export function activityFormMarkup(form: Form): string {
     );
   }
 
-  const nextFields = ["next_action", "next_action_title", "followup_date", "followup_notes"]
+  const nextFields = ["next_action", "followup_date"]
     .map((name) => byName.get(name))
     .filter((bound): bound is BoundField => Boolean(bound));
   if (nextFields.length) {
@@ -77,6 +88,8 @@ export function activityFormMarkup(form: Form): string {
     "activity_type",
     "subject",
     ...order,
+    "is_completed",
+    "scheduled_date",
     "outcome_other",
     "has_next_action",
     "next_action",

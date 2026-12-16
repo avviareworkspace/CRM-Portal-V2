@@ -44,7 +44,9 @@
 
     function toggleOutcomeOther() {
         var v = $outcome().val();
-        $('#outcome-other-wrap').toggle(v === '__OTHER__');
+        var show = v === '__OTHER__';
+        $('#outcome-other-wrap').prop('hidden', !show).toggle(show);
+        $('#id_outcome_other').prop('required', show);
     }
 
     function selectVisitScheduledNextAction() {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PostButton } from "@/components/client-form";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { Card, Empty, PriorityBadge, StatusBadge } from "@/components/ui";
 import { PortalTimeline } from "@/components/portal-timeline";
 import { field } from "@/http/params";
@@ -8,6 +9,7 @@ import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
 import { updateLead } from "@/modules/leads/lead.repository";
 import { statusHistory } from "@/modules/leads/status-history";
+import { formatAdminReplyMessage, leadCoordinationThread } from "@/modules/notifications/coordination";
 import { fullName, presentActivity, presentAll, presentBusiness, presentLead } from "@/modules/presenters";
 import { counsellorOptions } from "@/modules/users/user-options";
 import { requireAdmin } from "@/server/actor";
@@ -42,6 +44,38 @@ async function assignSingleLead(leadId: number, fd: FormData) {
   redirect(reverse("admin_view_lead", leadId));
 }
 
+async function replyToCounsellor(leadId: number, fd: FormData) {
+  "use server";
+  const adminUser = await requireAdmin();
+  const body = field(recordFromFormData(fd), "message").trim().slice(0, 2000);
+  if (!body) {
+    await flash("error", "Reply message cannot be empty.");
+    redirect(reverse("admin_view_lead", leadId));
+  }
+  const lead = await prisma.lead.findUnique({
+    where: { id: leadId },
+    select: { id: true, lead_id: true, first_name: true, last_name: true, assigned_counsellor_id: true },
+  });
+  if (!lead || !lead.assigned_counsellor_id) {
+    await flash("error", "Assign a counsellor before sending a coordination reply.");
+    redirect(reverse("admin_view_lead", leadId));
+  }
+  await prisma.notificationCounsellor.create({
+    data: {
+      counsellor_id: lead.assigned_counsellor_id,
+      message: formatAdminReplyMessage({
+        adminName: fullName(adminUser) || adminUser.email,
+        leadId: lead.id,
+        leadCode: lead.lead_id,
+        leadName: `${lead.first_name} ${lead.last_name}`.trim(),
+        body,
+      }),
+    },
+  });
+  await flash("success", "Reply sent to counsellor.");
+  redirect(reverse("admin_view_lead", leadId));
+}
+
 export default async function ViewLeadPage({ params }: { params: Promise<{ lead_id: string }> }) {
   const leadId = requiredId((await params).lead_id);
   const user = await requireAdmin();
@@ -50,7 +84,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     include: { assigned_counsellor: { include: { admin: true } }, source: true, admission_associate: true },
   });
   if (!lead) notFound();
-  const [activities, business, history, counsellors] = await Promise.all([
+  const [activities, business, history, counsellors, coordinationThread] = await Promise.all([
     prisma.leadActivity.findMany({
       where: { lead_id: leadId },
       include: { counsellor: { include: { admin: true } }, logged_by_admin: true },
@@ -59,6 +93,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     prisma.business.findFirst({ where: { lead_id: leadId }, orderBy: { id: "asc" } }),
     statusHistory(leadId),
     counsellorOptions(),
+    leadCoordinationThread(leadId, lead.assigned_counsellor_id),
   ]);
   presentLead(lead);
   presentAll(activities, (activity) => presentActivity(activity));
@@ -190,7 +225,6 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                       </td>
                     </tr>
                     <tr><td><strong>Priority:</strong></td><td><PriorityBadge code={lead.priority} /></td></tr>
-                    <tr><td><strong>Conversion Score:</strong></td><td>{lead.conversion_score ?? 0}%</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -282,39 +316,6 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
           </div>
         </div>
 
-          <PortalTimeline lead={lead} />
-
-          <Card title="Status history">
-            {history.length === 0 ? (
-              <Empty text="No status changes recorded yet. After you update this lead’s status, previous and new values will appear here with the date and time of each change." />
-            ) : (
-              <div className="table-responsive">
-                <table className="table table-sm table-striped mb-0">
-                  <thead>
-                    <tr>
-                      <th>Date & time</th>
-                      <th>Previous status</th>
-                      <th />
-                      <th>New status</th>
-                      <th>Changed by</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((row, index) => (
-                      <tr key={`${row.activity.id}-${index}`}>
-                        <td className="text-nowrap">{formatStamp(row.changed_at)}</td>
-                        <td>{row.from_code ? <StatusBadge code={row.from_code} /> : <span className="text-muted">{row.from_label}</span>}</td>
-                        <td className="text-center text-muted">→</td>
-                        <td>{row.to_code ? <StatusBadge code={row.to_code} /> : <span className="badge badge-secondary">{row.to_label}</span>}</td>
-                        <td>{row.changed_by || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-
           <Card
             title="Counsellor Activities"
             tools={
@@ -382,6 +383,105 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
               </div>
             )}
           </Card>
+
+          <PortalTimeline lead={lead} />
+
+          <div className="crm-card">
+            <div className="crm-card-header">
+              <h3 className="crm-card-title">
+                <i className="fas fa-comments crm-card-title-icon" style={{ color: "#0B7200" }} /> Coordinate with Counsellor
+              </h3>
+              {coordinationThread.length > 0 ? (
+                <span className="badge badge-light border" style={{ fontSize: "0.75rem" }}>
+                  {coordinationThread.length}
+                </span>
+              ) : null}
+            </div>
+            <div className="crm-card-body">
+              {coordinationThread.length > 0 ? (
+                <div className="mb-3 d-flex flex-column" style={{ gap: "0.55rem", maxHeight: "260px", overflowY: "auto" }}>
+                  {coordinationThread.map((msg) => {
+                    const isAdmin = msg.sender === "admin";
+                    return (
+                      <div
+                        key={msg.id}
+                        className="p-2 rounded border"
+                        style={{
+                          background: isAdmin ? "#f0fdf4" : "#f8fafc",
+                          borderColor: isAdmin ? "#bbf7d0" : "#e2e8f0",
+                          borderLeft: `3px solid ${isAdmin ? "#0B7200" : "#18204A"}`,
+                        }}
+                      >
+                        <div className="d-flex justify-content-between align-items-center mb-1" style={{ gap: "0.5rem" }}>
+                          <span className="small font-weight-bold" style={{ color: isAdmin ? "#0B7200" : "#18204A" }}>
+                            {isAdmin ? `${msg.senderName} (Admin)` : msg.senderName}
+                            {!isAdmin && msg.topic ? <span className="badge badge-light border ml-2">{msg.topic}</span> : null}
+                          </span>
+                          <span className="text-muted" style={{ fontSize: "0.72rem" }}>
+                            {formatStamp(msg.createdAt)}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: "0.86rem", color: "#0f172a", whiteSpace: "pre-wrap" }}>{msg.body}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-muted small mb-3">No coordination messages for this lead yet.</p>
+              )}
+              {lead.assigned_counsellor ? (
+                <form action={replyToCounsellor.bind(null, lead.id)}>
+                  <div className="form-group mb-2">
+                    <label htmlFor="admin-coord-reply" className="small font-weight-bold">Reply to {fullName(lead.assigned_counsellor.admin)}</label>
+                    <input
+                      id="admin-coord-reply"
+                      name="message"
+                      className="form-control form-control-sm"
+                      required
+                      maxLength={2000}
+                      placeholder="Write a reply to the assigned counsellor…"
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-sm text-white" style={{ background: "#0B7200", borderColor: "#0B7200" }}>
+                    <i className="fas fa-paper-plane mr-1" /> Send Reply
+                  </button>
+                </form>
+              ) : (
+                <p className="text-muted small mb-0">Assign a counsellor to send a coordination reply.</p>
+              )}
+            </div>
+          </div>
+
+          <CollapsibleCard title="Status history" icon="fas fa-clock-rotate-left" count={history.length}>
+            {history.length === 0 ? (
+              <Empty text="No status changes recorded yet. After you update this lead’s status, previous and new values will appear here with the date and time of each change." />
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-sm table-striped mb-0">
+                  <thead>
+                    <tr>
+                      <th>Date & time</th>
+                      <th>Previous status</th>
+                      <th />
+                      <th>New status</th>
+                      <th>Changed by</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((row, index) => (
+                      <tr key={`${row.activity.id}-${index}`}>
+                        <td className="text-nowrap">{formatStamp(row.changed_at)}</td>
+                        <td>{row.from_code ? <StatusBadge code={row.from_code} /> : <span className="text-muted">{row.from_label}</span>}</td>
+                        <td className="text-center text-muted">→</td>
+                        <td>{row.to_code ? <StatusBadge code={row.to_code} /> : <span className="badge badge-secondary">{row.to_label}</span>}</td>
+                        <td>{row.changed_by || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CollapsibleCard>
 
           {shownBusiness ? (
             <Card title="Business Information">

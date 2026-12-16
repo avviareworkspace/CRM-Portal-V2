@@ -66,7 +66,7 @@ const schema = z.object({
   EMAIL_ADDRESS: z.string().optional(),
   EMAIL_PASSWORD: z.string().optional(),
 
-  SESSION_COOKIE_AGE: int(1800),
+  SESSION_COOKIE_AGE: int(3600),
   ADMIN_DASHBOARD_CACHE_SECONDS: int(45),
   COUNSELLOR_SNAPSHOT_CACHE_SECONDS: int(45),
   ACTIVITY_BURST_COUNT: int(5),

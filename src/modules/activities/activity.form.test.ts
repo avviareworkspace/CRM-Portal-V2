@@ -25,10 +25,11 @@ describe("LeadActivityForm next action", () => {
     const form = await LeadActivityForm.create();
     const markup = activityFormMarkup(form);
     expect(markup).toContain('id="next-action-fields"');
-    expect(markup).toContain('id="scheduled-date-wrap"');
     expect(markup).toContain('name="has_next_action"');
-    expect(markup).toContain('name="next_action_title"');
-    expect(markup).toContain("Next action title");
+    expect(markup).toContain('name="next_action"');
+    expect(markup).toContain('name="followup_date"');
+    expect(markup).not.toContain('name="next_action_title"');
+    expect(markup).not.toContain('name="followup_notes"');
     expect(markup).toContain('value="yes"');
     expect(markup).toContain('value="no"');
     expect(markup).toMatch(/name="has_next_action"[^>]*value="no"/);
@@ -112,8 +113,34 @@ describe("LeadActivityForm next action", () => {
     expect(form.activityData().outcome).toBe("Left voicemail");
   });
 
-  it("requires scheduled_date when is_completed is unchecked", async () => {
+  const existingInstance = {
+    id: 9,
+    lead_id: 1,
+    counsellor_id: 2,
+    activity_type: "CALL",
+    subject: "Callback — Dec 20",
+    description: "Follow-up from: Initial call",
+    outcome: "",
+    next_action: "",
+    scheduled_date: new Date("2026-12-20T10:00:00Z"),
+    completed_date: new Date("2026-12-14T10:00:00Z"),
+    updated_at: new Date(),
+    edited_at: null,
+    logged_by_admin_id: null,
+    duration: 0,
+    is_completed: false,
+  };
+
+  it("omits is_completed and scheduled_date on add activity", async () => {
+    const form = await LeadActivityForm.create();
+    const markup = activityFormMarkup(form);
+    expect(markup).not.toContain('name="is_completed"');
+    expect(markup).not.toContain('id="scheduled-date-wrap"');
+  });
+
+  it("requires scheduled_date when is_completed is unchecked on edit", async () => {
     const form = await LeadActivityForm.create({
+      instance: existingInstance,
       data: {
         ...base,
         is_completed: "",
@@ -128,8 +155,9 @@ describe("LeadActivityForm next action", () => {
     expect(form.errors.scheduled_date?.length).toBeGreaterThan(0);
   });
 
-  it("accepts scheduled_date when is_completed is unchecked", async () => {
+  it("accepts scheduled_date when is_completed is unchecked on edit", async () => {
     const form = await LeadActivityForm.create({
+      instance: existingInstance,
       data: {
         ...base,
         is_completed: "",
@@ -145,30 +173,28 @@ describe("LeadActivityForm next action", () => {
     expect(form.activityData().scheduled_date).toBeInstanceOf(Date);
   });
 
-  it("attend mode defaults is_completed to true and clears placeholder description", async () => {
+  it("attend mode hides is_completed, clears placeholder description, and marks completed on save", async () => {
     const form = await LeadActivityForm.create({
       attend: true,
-      instance: {
-        id: 9,
-        lead_id: 1,
-        counsellor_id: 2,
-        activity_type: "CALL",
-        subject: "Callback — Dec 20",
-        description: "Follow-up from: Initial call",
-        outcome: "",
-        next_action: "",
-        scheduled_date: new Date("2026-12-20T10:00:00Z"),
-        completed_date: new Date("2026-12-14T10:00:00Z"),
-        updated_at: new Date(),
-        edited_at: null,
-        logged_by_admin_id: null,
-        duration: 0,
-        is_completed: false,
-      },
+      instance: existingInstance,
     });
     const markup = activityFormMarkup(form);
-    expect(markup).toContain('name="is_completed"');
-    expect(markup).toContain("checked");
+    expect(markup).not.toContain('name="is_completed"');
     expect(markup).not.toContain("Follow-up from: Initial call");
+
+    const submitted = await LeadActivityForm.create({
+      attend: true,
+      instance: existingInstance,
+      data: {
+        ...base,
+        is_completed: "",
+        outcome_preset: "Interested",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+      },
+    });
+    expect(await submitted.isValid()).toBe(true);
+    expect(submitted.activityData().is_completed).toBe(true);
   });
 });

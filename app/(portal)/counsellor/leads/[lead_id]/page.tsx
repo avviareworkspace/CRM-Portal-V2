@@ -13,14 +13,15 @@ import { flash } from "@/server/flash";
 import { readSearch, requiredId, type SearchParams } from "@/server/request";
 import { PriorityBadge, StatusBadge } from "@/components/ui";
 import { PortalTimeline } from "@/components/portal-timeline";
-import { COORDINATION_TOPICS, notifyAdminsFromCounsellor } from "@/modules/notifications/coordination";
+import { COORDINATION_TOPICS, leadCoordinationThread, notifyAdminsFromCounsellor } from "@/modules/notifications/coordination";
 import { ClientForm, PostButton } from "@/components/client-form";
+import { CollapsibleCard } from "@/components/collapsible-card";
+import { LatestWithViewAll } from "@/components/latest-with-view-all";
 import { fail, accessActor, shown } from "../../../_lib/access";
 import { AlternatePhoneForm } from "../../_lib/alternate-phone-form";
 import { ownedLead } from "../../_lib/owned";
 import {
   deleteLeadActivity,
-  evaluateLeadScore,
   markActivityComplete,
   markFollowupComplete,
   scheduleFollowUp,
@@ -28,24 +29,12 @@ import {
   updateLeadStatus,
 } from "../../_lib/lead-actions";
 
-const BUSINESS_READY = new Set([
-  "QUALIFIED",
-  "COUNSELLING_COMPLETED",
-  "APPLICATION_IN_PROGRESS",
-  "APPLICATION_SUBMITTED",
-  "ADMISSION_OFFERED",
-  "CONVERTED",
-]);
-
 function whatsappHref(phone: string | null | undefined) {
   const digits = String(phone ?? "").replace(/\D/g, "");
   if (!digits) return null;
   const withCountry = digits.length === 10 ? `91${digits}` : digits;
   return `https://wa.me/${withCountry}`;
 }
-import { ActivityViews } from "../../_components/activity-views";
-import { LeadNotesEditButton, LeadNotesEditor } from "../../_components/lead-notes-editor";
-import { QuickOutcomeForm } from "../../_components/quick-outcome-form";
 import { RevealPhoneButton } from "../../_components/reveal-phone";
 
 export const metadata = { title: "Lead | Avviare CRM" };
@@ -143,7 +132,6 @@ export default async function LeadDetailPage({
 }) {
   const { lead_id } = await params;
   const query = await readSearch(searchParams);
-  const editingNotes = query.edit_notes === "1";
   const { user, counsellor, lead: raw } = await ownedLead(requiredId(lead_id));
   const profile = await prisma.counsellor.findUniqueOrThrow({ where: { id: counsellor.id }, include: { admin: true } });
   const activities = presentAll(
@@ -160,7 +148,7 @@ export default async function LeadDetailPage({
   await logDataAccess(await accessActor(user.id), "view_lead_detail", { counsellorId: counsellor.id, leadId: raw.id });
   await maybeAlertLeadViewBurst(profile);
   const lead = presentLead(raw);
-  const [history, profileEdits, statuses, nextActionRows, associate] = await Promise.all([
+  const [history, profileEdits, statuses, nextActionRows, associate, academicProfile, coordinationThread] = await Promise.all([
     statusHistory(lead.id),
     profileEditHistory(lead.id),
     leadStatusChoices(),
@@ -168,6 +156,8 @@ export default async function LeadDetailPage({
     lead.admission_associate_id
       ? prisma.admissionAssociate.findUnique({ where: { id: lead.admission_associate_id } })
       : Promise.resolve(null),
+    prisma.leadAcademicProfile.findUnique({ where: { lead_id: lead.id } }),
+    leadCoordinationThread(lead.id, counsellor.id),
   ]);
   const nextNames = Object.fromEntries(nextActionRows);
   const blankPhone = AlternatePhoneForm.create();
@@ -175,7 +165,6 @@ export default async function LeadDetailPage({
   const addressLine = [lead.address, lead.city, lead.state, lead.country, lead.postal_code].filter(Boolean).join(", ");
   const statusLabel = statuses.find(([code]) => code === lead.status)?.[1] ?? lead.status;
   const waLink = whatsappHref(lead.whatsapp_phone || lead.phone);
-  const canCreateBusiness = BUSINESS_READY.has(lead.status);
 
   return (
     <div className="crm-lead-page">
@@ -190,11 +179,6 @@ export default async function LeadDetailPage({
               {lead.source?.name ? (
                 <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
                   {lead.source.name}
-                </span>
-              ) : null}
-              {lead.conversion_score != null ? (
-                <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
-                  Score {lead.conversion_score}%
                 </span>
               ) : null}
             </div>
@@ -222,21 +206,24 @@ export default async function LeadDetailPage({
 
       <section className="crm-lead-status-panel" aria-label="Lead status options">
         <p className="crm-lead-status-panel-title">Lead status · current: {statusLabel}</p>
-        <div className="crm-status-chip-row">
-          {statuses.map(([code, name]) => (
-            <form key={code} action={updateLeadStatus.bind(null, lead.id)}>
-              <input type="hidden" name="status" value={code} />
-              <button
-                type="submit"
-                className={`crm-status-chip${lead.status === code ? " is-active" : ""}`}
-                disabled={lead.status === code}
-                title={lead.status === code ? "Current status" : `Set status to ${name}`}
-              >
+        <form action={updateLeadStatus.bind(null, lead.id)} className="d-flex flex-wrap align-items-center" style={{ gap: "0.6rem" }}>
+          <select
+            name="status"
+            aria-label="Lead status"
+            defaultValue={lead.status}
+            className="form-control form-control-sm"
+            style={{ width: "auto", minWidth: "220px", maxWidth: "100%" }}
+          >
+            {statuses.map(([code, name]) => (
+              <option key={code} value={code}>
                 {name}
-              </button>
-            </form>
-          ))}
-        </div>
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="btn btn-primary btn-sm" style={{ borderRadius: "8px", fontWeight: 600 }}>
+            Update status
+          </button>
+        </form>
       </section>
 
       <div className="row">
@@ -318,28 +305,22 @@ export default async function LeadDetailPage({
               </div>
 
               {(() => {
-                const hasCareer = Boolean(
-                  lead.position?.trim() ||
-                    lead.industry?.trim() ||
-                    lead.website?.trim() ||
-                    lead.linkedin?.trim() ||
-                    (lead.expected_value && String(lead.expected_value) !== "0" && String(lead.expected_value) !== "0.00"),
-                );
-                if (!hasCareer) return null;
+                const isPgdm = /pgdm/i.test(lead.course_interested ?? "");
+                const expMonths = academicProfile?.work_experience_months ?? null;
+                const expRole = (lead.position || academicProfile?.professional_background || "").trim();
+                const hasWorkExp = Boolean((expMonths != null && expMonths > 0) || expRole);
+                if (!isPgdm || !hasWorkExp) return null;
+                const expLabel = expMonths != null && expMonths > 0
+                  ? expMonths >= 12
+                    ? `${Math.floor(expMonths / 12)} yr${Math.floor(expMonths / 12) === 1 ? "" : "s"}${expMonths % 12 ? ` ${expMonths % 12} mo${expMonths % 12 === 1 ? "" : "s"}` : ""}`
+                    : `${expMonths} month${expMonths === 1 ? "" : "s"}`
+                  : null;
                 return (
                   <>
                     <h4 className="crm-section-title">Career &amp; value</h4>
                     <div className="crm-field-grid mb-4">
-                      {lead.position?.trim() ? <Field label="Current role / position">{lead.position}</Field> : null}
-                      {lead.industry?.trim() ? <Field label="Industry">{lead.industry}</Field> : null}
-                      {lead.website?.trim() ? <Field label="Website">{lead.website}</Field> : null}
-                      {lead.linkedin?.trim() ? <Field label="LinkedIn">{lead.linkedin}</Field> : null}
-                      {lead.expected_value && String(lead.expected_value) !== "0" && String(lead.expected_value) !== "0.00" ? (
-                        <Field label="Expected fee / value">{String(lead.expected_value)}</Field>
-                      ) : null}
-                      {lead.conversion_score != null ? (
-                        <Field label="Conversion score">{`${lead.conversion_score}%`}</Field>
-                      ) : null}
+                      <Field label="Experience role">{valueOrMuted(expRole)}</Field>
+                      <Field label="Total experience">{valueOrMuted(expLabel)}</Field>
                     </div>
                   </>
                 );
@@ -375,11 +356,189 @@ export default async function LeadDetailPage({
             </div>
           </div>
 
-          <LeadNotesEditor
-            leadId={lead.id}
-            freeform={lead.notes ?? ""}
-            initiallyEditing={editingNotes}
-          />
+          <div className="crm-card">
+            <div className="crm-card-header">
+              <h3 className="crm-card-title">
+                <i className="fas fa-history crm-card-title-icon" /> Activities
+              </h3>
+              <Link className="btn btn-primary btn-sm" href={reverse("add_lead_activity", lead.id)} style={{ borderRadius: "8px", fontWeight: 600 }}>
+                Add activity
+              </Link>
+            </div>
+            <div className="crm-card-body">
+              {activities.length === 0 ? (
+                  <div className="crm-empty-state">
+                    <div className="crm-empty-icon">
+                      <i className="far fa-clipboard" />
+                    </div>
+                    <div className="crm-empty-title">No activities logged yet</div>
+                    <p className="crm-empty-desc">Log calls, meetings, and notes to build this lead&apos;s counselling timeline.</p>
+                  </div>
+                ) : (
+                  <div className="crm-activity-list crm-activity-list--scroll">
+                    <LatestWithViewAll
+                      totalCount={activities.length}
+                      itemLabel="activities"
+                      latest={(() => {
+                        const activity = activities[0]!;
+                        const typeLabel = String(shown(activity, "get_activity_type_display") || activity.activity_type);
+                        const style = activityIconAndColor(typeLabel);
+                        return (
+                          <div key={activity.id} className="crm-activity-item">
+                            <div className="crm-activity-icon" style={{ background: style.bg, color: style.color }}>
+                              <i className={style.icon} />
+                            </div>
+                            <div className="crm-activity-item-main">
+                              <div className="crm-activity-item-top">
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="d-flex align-items-center flex-wrap" style={{ gap: "0.35rem" }}>
+                                    <span className="crm-activity-lead" style={{ cursor: "default" }}>
+                                      {typeLabel}
+                                    </span>
+                                    <span className={`badge ${activity.is_completed ? "badge-success" : "badge-warning"}`}>
+                                      {activity.is_completed ? "Done" : "Pending"}
+                                    </span>
+                                    <span style={{ fontSize: "0.7rem", color: "#94a3b8", fontWeight: 500 }}>
+                                      {!activity.is_completed && activity.scheduled_date
+                                        ? `Scheduled: ${formatDjango(activity.scheduled_date, "M d, Y H:i")}`
+                                        : activity.completed_date
+                                          ? formatDjango(activity.completed_date, "M d, Y H:i")
+                                          : "—"}
+                                    </span>
+                                  </div>
+                                  <div className="crm-activity-subject" title={activity.subject}>{activity.subject}</div>
+                                </div>
+                                <div className="crm-activity-actions">
+                                  {!activity.is_completed && activity.counsellor_id === profile.id ? (
+                                    <Link
+                                      className="btn btn-sm btn-success"
+                                      href={`${reverse("edit_lead_activity", lead.id, activity.id)}?attend=1`}
+                                    >
+                                      Attend
+                                    </Link>
+                                  ) : null}
+                                  {activity.counsellor_id === profile.id ? (
+                                    <>
+                                      {activity.is_completed ? (
+                                        <Link
+                                          className="btn btn-sm btn-outline-primary"
+                                          href={reverse("edit_lead_activity", lead.id, activity.id)}
+                                        >
+                                          Edit
+                                        </Link>
+                                      ) : null}
+                                      <PostButton
+                                        className="btn btn-sm btn-outline-danger"
+                                        confirm="Delete this activity?"
+                                        action={deleteLeadActivity.bind(null, lead.id, activity.id)}
+                                      >
+                                        Delete
+                                      </PostButton>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </div>
+                              {activity.description ? (
+                                <div className="crm-activity-meta crm-activity-meta--clamp" title={activity.description}>
+                                  {activity.description}
+                                </div>
+                              ) : null}
+                              <div className="crm-activity-meta">
+                                <span>{activity.duration} min</span>
+                                {activity.outcome ? <span>· {activity.outcome}</span> : null}
+                                {activity.next_action ? (
+                                  <span>· Next: {nextNames[activity.next_action] ?? activity.next_action}</span>
+                                ) : null}
+                                {shown(activity, "admin_logger_name") ? (
+                                  <span>· Admin: {shown(activity, "admin_logger_name")}</span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                      rest={activities.slice(1).map((activity) => {
+                        const typeLabel = String(shown(activity, "get_activity_type_display") || activity.activity_type);
+                        const style = activityIconAndColor(typeLabel);
+                        return (
+                          <div key={activity.id} className="crm-activity-item">
+                            <div className="crm-activity-icon" style={{ background: style.bg, color: style.color }}>
+                              <i className={style.icon} />
+                            </div>
+                            <div className="crm-activity-item-main">
+                              <div className="crm-activity-item-top">
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="d-flex align-items-center flex-wrap" style={{ gap: "0.35rem" }}>
+                                    <span className="crm-activity-lead" style={{ cursor: "default" }}>
+                                      {typeLabel}
+                                    </span>
+                                    <span className={`badge ${activity.is_completed ? "badge-success" : "badge-warning"}`}>
+                                      {activity.is_completed ? "Done" : "Pending"}
+                                    </span>
+                                    <span style={{ fontSize: "0.7rem", color: "#94a3b8", fontWeight: 500 }}>
+                                      {!activity.is_completed && activity.scheduled_date
+                                        ? `Scheduled: ${formatDjango(activity.scheduled_date, "M d, Y H:i")}`
+                                        : activity.completed_date
+                                          ? formatDjango(activity.completed_date, "M d, Y H:i")
+                                          : "—"}
+                                    </span>
+                                  </div>
+                                  <div className="crm-activity-subject" title={activity.subject}>{activity.subject}</div>
+                                </div>
+                                <div className="crm-activity-actions">
+                                  {!activity.is_completed && activity.counsellor_id === profile.id ? (
+                                    <Link
+                                      className="btn btn-sm btn-success"
+                                      href={`${reverse("edit_lead_activity", lead.id, activity.id)}?attend=1`}
+                                    >
+                                      Attend
+                                    </Link>
+                                  ) : null}
+                                  {activity.counsellor_id === profile.id ? (
+                                    <>
+                                      {activity.is_completed ? (
+                                        <Link
+                                          className="btn btn-sm btn-outline-primary"
+                                          href={reverse("edit_lead_activity", lead.id, activity.id)}
+                                        >
+                                          Edit
+                                        </Link>
+                                      ) : null}
+                                      <PostButton
+                                        className="btn btn-sm btn-outline-danger"
+                                        confirm="Delete this activity?"
+                                        action={deleteLeadActivity.bind(null, lead.id, activity.id)}
+                                      >
+                                        Delete
+                                      </PostButton>
+                                    </>
+                                  ) : null}
+                                </div>
+                              </div>
+                              {activity.description ? (
+                                <div className="crm-activity-meta crm-activity-meta--clamp" title={activity.description}>
+                                  {activity.description}
+                                </div>
+                              ) : null}
+                              <div className="crm-activity-meta">
+                                <span>{activity.duration} min</span>
+                                {activity.outcome ? <span>· {activity.outcome}</span> : null}
+                                {activity.next_action ? (
+                                  <span>· Next: {nextNames[activity.next_action] ?? activity.next_action}</span>
+                                ) : null}
+                                {shown(activity, "admin_logger_name") ? (
+                                  <span>· Admin: {shown(activity, "admin_logger_name")}</span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    />
+                  </div>
+                )}
+            </div>
+          </div>
 
           <PortalTimeline lead={{ ...lead, admission_associate: associate }} />
 
@@ -388,8 +547,74 @@ export default async function LeadDetailPage({
               <h3 className="crm-card-title">
                 <i className="fas fa-comments crm-card-title-icon" style={{ color: "#0B7200" }} /> Coordinate with Admin
               </h3>
+              {coordinationThread.length > 0 ? (
+                <span className="badge badge-light border" style={{ fontSize: "0.75rem" }}>
+                  {coordinationThread.length}
+                </span>
+              ) : null}
             </div>
             <div className="crm-card-body">
+              {coordinationThread.length > 0 ? (
+                <div className="mb-3 d-flex flex-column" style={{ gap: "0.55rem", maxHeight: "260px", overflowY: "auto" }}>
+                  <LatestWithViewAll
+                    totalCount={coordinationThread.length}
+                    itemLabel="messages"
+                    latest={(() => {
+                      const msg = coordinationThread[0]!;
+                      const isAdmin = msg.sender === "admin";
+                      return (
+                        <div
+                          key={msg.id}
+                          className="p-2 rounded border"
+                          style={{
+                            background: isAdmin ? "#f0fdf4" : "#f8fafc",
+                            borderColor: isAdmin ? "#bbf7d0" : "#e2e8f0",
+                            borderLeft: `3px solid ${isAdmin ? "#0B7200" : "#18204A"}`,
+                          }}
+                        >
+                          <div className="d-flex justify-content-between align-items-center mb-1" style={{ gap: "0.5rem" }}>
+                            <span className="small font-weight-bold" style={{ color: isAdmin ? "#0B7200" : "#18204A" }}>
+                              {isAdmin ? `${msg.senderName} (Admin)` : "You"}
+                              {!isAdmin && msg.topic ? <span className="badge badge-light border ml-2">{msg.topic}</span> : null}
+                            </span>
+                            <span className="text-muted" style={{ fontSize: "0.72rem" }}>
+                              {formatDjango(msg.createdAt, "M d, Y H:i")}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: "0.86rem", color: "#0f172a", whiteSpace: "pre-wrap" }}>{msg.body}</div>
+                        </div>
+                      );
+                    })()}
+                    rest={coordinationThread.slice(1).map((msg) => {
+                      const isAdmin = msg.sender === "admin";
+                      return (
+                        <div
+                          key={msg.id}
+                          className="p-2 rounded border"
+                          style={{
+                            background: isAdmin ? "#f0fdf4" : "#f8fafc",
+                            borderColor: isAdmin ? "#bbf7d0" : "#e2e8f0",
+                            borderLeft: `3px solid ${isAdmin ? "#0B7200" : "#18204A"}`,
+                          }}
+                        >
+                          <div className="d-flex justify-content-between align-items-center mb-1" style={{ gap: "0.5rem" }}>
+                            <span className="small font-weight-bold" style={{ color: isAdmin ? "#0B7200" : "#18204A" }}>
+                              {isAdmin ? `${msg.senderName} (Admin)` : "You"}
+                              {!isAdmin && msg.topic ? <span className="badge badge-light border ml-2">{msg.topic}</span> : null}
+                            </span>
+                            <span className="text-muted" style={{ fontSize: "0.72rem" }}>
+                              {formatDjango(msg.createdAt, "M d, Y H:i")}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: "0.86rem", color: "#0f172a", whiteSpace: "pre-wrap" }}>{msg.body}</div>
+                        </div>
+                      );
+                    })}
+                  />
+                </div>
+              ) : (
+                <p className="text-muted small mb-3">No coordination messages for this lead yet.</p>
+              )}
               <form action={notifyAdminFromLead.bind(null, lead.id)}>
                 <div className="form-row">
                   <div className="form-group col-md-4 mb-2">
@@ -419,202 +644,84 @@ export default async function LeadDetailPage({
             </div>
           </div>
 
-          <div className="crm-card">
-            <div className="crm-card-header">
-              <h3 className="crm-card-title">
-                <i className="fas fa-clock-rotate-left crm-card-title-icon" /> Status history
-              </h3>
-            </div>
-            <div className="crm-card-body">
-              {history.length === 0 ? (
-                <div className="crm-empty-state">
-                  <div className="crm-empty-icon">
-                    <i className="fas fa-flag" />
-                  </div>
-                  <div className="crm-empty-title">No status changes yet</div>
-                  <p className="crm-empty-desc">Updates you make will appear here with date and actor.</p>
+          <CollapsibleCard title="Status history" icon="fas fa-clock-rotate-left" count={history.length}>
+            {history.length === 0 ? (
+              <div className="crm-empty-state">
+                <div className="crm-empty-icon">
+                  <i className="fas fa-flag" />
                 </div>
-              ) : (
-                <div className="table-responsive">
-                  <table className="table table-sm mb-0" style={{ fontSize: "0.85rem" }}>
-                    <thead>
-                      <tr style={{ color: "#64748b" }}>
-                        <th>When</th>
-                        <th>From</th>
-                        <th />
-                        <th>To</th>
-                        <th>By</th>
+                <div className="crm-empty-title">No status changes yet</div>
+                <p className="crm-empty-desc">Updates you make will appear here with date and actor.</p>
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-sm mb-0" style={{ fontSize: "0.85rem" }}>
+                  <thead>
+                    <tr style={{ color: "#64748b" }}>
+                      <th>When</th>
+                      <th>From</th>
+                      <th />
+                      <th>To</th>
+                      <th>By</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.map((row, index) => (
+                      <tr key={index} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                        <td className="text-nowrap">{row.changed_at ? formatDjango(row.changed_at, "M d, Y H:i") : "—"}</td>
+                        <td>{row.from_code ? <StatusBadge code={row.from_code} /> : row.from_label}</td>
+                        <td className="text-muted text-center">→</td>
+                        <td>{row.to_code ? <StatusBadge code={row.to_code} /> : row.to_label}</td>
+                        <td>{row.changed_by || "—"}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {history.map((row, index) => (
-                        <tr key={index} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                          <td className="text-nowrap">{row.changed_at ? formatDjango(row.changed_at, "M d, Y H:i") : "—"}</td>
-                          <td>{row.from_code ? <StatusBadge code={row.from_code} /> : row.from_label}</td>
-                          <td className="text-muted text-center">→</td>
-                          <td>{row.to_code ? <StatusBadge code={row.to_code} /> : row.to_label}</td>
-                          <td>{row.changed_by || "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CollapsibleCard>
 
-          <div className="crm-card">
-            <div className="crm-card-header">
-              <h3 className="crm-card-title">
-                <i className="fas fa-user-edit crm-card-title-icon" /> Profile change log
-              </h3>
-            </div>
-            <div className="crm-card-body">
-              {profileEdits.length === 0 ? (
-                <div className="crm-empty-state">
-                  <div className="crm-empty-icon">
-                    <i className="fas fa-user-edit" />
-                  </div>
-                  <div className="crm-empty-title">No profile edits yet</div>
-                  <p className="crm-empty-desc">When you edit this lead&apos;s details, each change set is listed here.</p>
+          <CollapsibleCard title="Profile change log" icon="fas fa-user-edit" count={profileEdits.length}>
+            {profileEdits.length === 0 ? (
+              <div className="crm-empty-state">
+                <div className="crm-empty-icon">
+                  <i className="fas fa-user-edit" />
                 </div>
-              ) : (
-                <div className="crm-activity-list">
-                  {profileEdits.map((row) => (
-                    <div key={row.activity.id} className="crm-activity-item">
-                      <div className="crm-activity-icon" style={{ background: "#eff6ff", color: "#3157E8" }}>
-                        <i className="fas fa-user-edit" />
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: "0.5rem" }}>
-                          <span className="crm-activity-lead" style={{ cursor: "default" }}>
-                            {row.subject}
-                          </span>
-                          <span style={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 500 }}>
-                            {row.changed_at ? formatDjango(row.changed_at, "M d, Y H:i") : "—"}
-                          </span>
-                        </div>
-                        <div className="crm-activity-meta">
-                          Edited by <strong>{row.changed_by || "Counsellor"}</strong>
-                        </div>
-                        {row.changes.length > 0 ? (
-                          <ul className="mb-0 mt-2 pl-3" style={{ fontSize: "0.82rem", color: "#334155" }}>
-                            {row.changes.map((change) => (
-                              <li key={change}>{change}</li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </div>
+                <div className="crm-empty-title">No profile edits yet</div>
+                <p className="crm-empty-desc">When you edit this lead&apos;s details, each change set is listed here.</p>
+              </div>
+            ) : (
+              <div className="crm-activity-list">
+                {profileEdits.map((row) => (
+                  <div key={row.activity.id} className="crm-activity-item">
+                    <div className="crm-activity-icon" style={{ background: "#eff6ff", color: "#3157E8" }}>
+                      <i className="fas fa-user-edit" />
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="crm-card">
-            <div className="crm-card-header">
-              <h3 className="crm-card-title">
-                <i className="fas fa-history crm-card-title-icon" /> Activities
-              </h3>
-              <Link className="btn btn-primary btn-sm" href={reverse("add_lead_activity", lead.id)} style={{ borderRadius: "8px", fontWeight: 600 }}>
-                Add activity
-              </Link>
-            </div>
-            <div className="crm-card-body">
-              <ActivityViews eventsUrl={reverse("get_lead_calendar_events", lead.id)}>
-                {activities.length === 0 ? (
-                  <div className="crm-empty-state">
-                    <div className="crm-empty-icon">
-                      <i className="far fa-clipboard" />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: "0.5rem" }}>
+                        <span className="crm-activity-lead" style={{ cursor: "default" }}>
+                          {row.subject}
+                        </span>
+                        <span style={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 500 }}>
+                          {row.changed_at ? formatDjango(row.changed_at, "M d, Y H:i") : "—"}
+                        </span>
+                      </div>
+                      <div className="crm-activity-meta">
+                        Edited by <strong>{row.changed_by || "Counsellor"}</strong>
+                      </div>
+                      {row.changes.length > 0 ? (
+                        <ul className="mb-0 mt-2 pl-3" style={{ fontSize: "0.82rem", color: "#334155" }}>
+                          {row.changes.map((change) => (
+                            <li key={change}>{change}</li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </div>
-                    <div className="crm-empty-title">No activities logged yet</div>
-                    <p className="crm-empty-desc">Log calls, meetings, and notes to build this lead&apos;s counselling timeline.</p>
                   </div>
-                ) : (
-                  <div className="crm-activity-list crm-activity-list--scroll">
-                    {activities.map((activity) => {
-                      const typeLabel = String(shown(activity, "get_activity_type_display") || activity.activity_type);
-                      const style = activityIconAndColor(typeLabel);
-                      return (
-                        <div key={activity.id} className="crm-activity-item">
-                          <div className="crm-activity-icon" style={{ background: style.bg, color: style.color }}>
-                            <i className={style.icon} />
-                          </div>
-                          <div className="crm-activity-item-main">
-                            <div className="crm-activity-item-top">
-                              <div style={{ minWidth: 0 }}>
-                                <div className="d-flex align-items-center flex-wrap" style={{ gap: "0.35rem" }}>
-                                  <span className="crm-activity-lead" style={{ cursor: "default" }}>
-                                    {typeLabel}
-                                  </span>
-                                  <span className={`badge ${activity.is_completed ? "badge-success" : "badge-warning"}`}>
-                                    {activity.is_completed ? "Done" : "Pending"}
-                                  </span>
-                                  <span style={{ fontSize: "0.7rem", color: "#94a3b8", fontWeight: 500 }}>
-                                    {!activity.is_completed && activity.scheduled_date
-                                      ? `Scheduled: ${formatDjango(activity.scheduled_date, "M d, Y H:i")}`
-                                      : activity.completed_date
-                                        ? formatDjango(activity.completed_date, "M d, Y H:i")
-                                        : "—"}
-                                  </span>
-                                </div>
-                                <div className="crm-activity-subject" title={activity.subject}>{activity.subject}</div>
-                              </div>
-                              <div className="crm-activity-actions">
-                                {!activity.is_completed && activity.counsellor_id === profile.id ? (
-                                  <Link
-                                    className="btn btn-sm btn-success"
-                                    href={`${reverse("edit_lead_activity", lead.id, activity.id)}?attend=1`}
-                                  >
-                                    Attend
-                                  </Link>
-                                ) : null}
-                                {activity.counsellor_id === profile.id ? (
-                                  <>
-                                    {activity.is_completed ? (
-                                      <Link
-                                        className="btn btn-sm btn-outline-primary"
-                                        href={reverse("edit_lead_activity", lead.id, activity.id)}
-                                      >
-                                        Edit
-                                      </Link>
-                                    ) : null}
-                                    <PostButton
-                                      className="btn btn-sm btn-outline-danger"
-                                      confirm="Delete this activity?"
-                                      action={deleteLeadActivity.bind(null, lead.id, activity.id)}
-                                    >
-                                      Delete
-                                    </PostButton>
-                                  </>
-                                ) : null}
-                              </div>
-                            </div>
-                            {activity.description ? (
-                              <div className="crm-activity-meta crm-activity-meta--clamp" title={activity.description}>
-                                {activity.description}
-                              </div>
-                            ) : null}
-                            <div className="crm-activity-meta">
-                              <span>{activity.duration} min</span>
-                              {activity.outcome ? <span>· {activity.outcome}</span> : null}
-                              {activity.next_action ? (
-                                <span>· Next: {nextNames[activity.next_action] ?? activity.next_action}</span>
-                              ) : null}
-                              {shown(activity, "admin_logger_name") ? (
-                                <span>· Admin: {shown(activity, "admin_logger_name")}</span>
-                              ) : null}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </ActivityViews>
-            </div>
-          </div>
+                ))}
+              </div>
+            )}
+          </CollapsibleCard>
         </div>
 
         <div className="col-lg-4">
@@ -648,13 +755,6 @@ export default async function LeadDetailPage({
                 </h3>
               </div>
               <div className="crm-card-body">
-                <div className="mb-3">
-                  <QuickOutcomeForm
-                    leadId={lead.id}
-                    nextActionChoices={nextActionRows.filter(([code]) => code) as Array<[string, string]>}
-                    returnTo="lead"
-                  />
-                </div>
                 <div className="crm-side-actions">
                   {lead.phone ? (
                     <a className="btn btn-outline-success" href={`tel:${lead.phone}`}>
@@ -669,15 +769,6 @@ export default async function LeadDetailPage({
                   <Link className="btn btn-outline-success" href={reverse("add_lead_activity", lead.id)}>
                     <i className="fas fa-plus" /> Log call / activity
                   </Link>
-                  <LeadNotesEditButton className="btn btn-outline-primary" />
-                  <PostButton className="btn btn-outline-primary" action={evaluateLeadScore.bind(null, lead.id)}>
-                    <i className="fas fa-chart-line" /> Evaluate conversion score
-                  </PostButton>
-                  {canCreateBusiness ? (
-                    <Link className="btn btn-outline-primary" href={reverse("create_business", lead.id)}>
-                      <i className="fas fa-briefcase" /> Create business / admission
-                    </Link>
-                  ) : null}
                   <Link className="btn btn-outline-secondary" href={reverse("request_lead_transfer", lead.id)}>
                     <i className="fas fa-share" /> Request transfer
                   </Link>

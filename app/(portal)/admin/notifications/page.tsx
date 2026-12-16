@@ -112,7 +112,12 @@ export default async function AdminNotificationsPage({ searchParams }: { searchP
                                 <Link
                                   className="btn btn-sm text-white"
                                   style={{ background: "#0B7200", borderColor: "#0B7200" }}
-                                  href={withQuery(reverse("send_counsellor_notification"), { counsellor: parsed.counsellorId })}
+                                  href={withQuery(reverse("send_counsellor_notification"), {
+                                    counsellor: parsed.counsellorId,
+                                    ...(parsed.leadId
+                                      ? { leadId: parsed.leadId, leadCode: parsed.leadCode, leadName: parsed.leadName }
+                                      : {}),
+                                  })}
                                 >
                                   Reply
                                 </Link>

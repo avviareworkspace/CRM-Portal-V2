@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { baseCookieOptions } from "./cookies";
 
 const COOKIE = "crmflash";
@@ -21,8 +21,8 @@ function read(raw: string | undefined): FlashMessage[] {
 }
 
 export async function peekFlash(): Promise<FlashMessage[]> {
-  const jar = await cookies();
-  return read(jar.get(COOKIE)?.value);
+  const [headerList, jar] = await Promise.all([headers(), cookies()]);
+  return read(headerList.get("x-crm-flash") ?? jar.get(COOKIE)?.value);
 }
 
 export function flashCookieValue(messages: FlashMessage[]): string {

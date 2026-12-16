@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { BodyClass } from "../src/components/client-form";
 import { LoginView } from "../src/components/login-view";
@@ -26,14 +26,14 @@ export default async function LoginPage() {
   const home = user ? homeFor(user.user_type) : null;
   if (home) redirect(home);
 
-  const [messages, jar] = await Promise.all([peekFlash(), cookies()]);
+  const [messages, jar, headerList] = await Promise.all([peekFlash(), cookies(), headers()]);
   const errors = messages.filter((m) => m.level === "error").map((m) => m.text);
-  const prefill = readPrefill(jar.get("login_prefill")?.value);
+  const prefill = readPrefill(headerList.get("x-login-prefill") ?? jar.get("login_prefill")?.value);
 
   return (
     <>
       <BodyClass name="login-custom-body" />
-      <link rel="stylesheet" href="/static/assests/css/custom_login.css?v=20261214" precedence="default" />
+      <link rel="stylesheet" href="/static/assests/css/custom_login.css?v=20261217" precedence="default" />
       <LoginView errors={errors} initialMode={prefill.mode} initialIdentifier={prefill.value} />
     </>
   );

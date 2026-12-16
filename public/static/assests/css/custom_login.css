@@ -388,7 +388,12 @@ body.login-custom-body {
 }
 
 .password-input {
-  padding-right: 44px;
+  padding-right: 46px !important;
+}
+
+.password-input::-ms-reveal,
+.password-input::-ms-clear {
+  display: none;
 }
 
 .password-reveal-btn {
@@ -396,12 +401,17 @@ body.login-custom-body {
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: none;
   color: #64748b;
   font-size: 0.95rem;
   cursor: pointer;
   padding: 6px;
+  line-height: 1;
   transition: color 0.15s ease;
 }
 

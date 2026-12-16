@@ -130,3 +130,121 @@ export async function notifyAdminsFromCounsellor(opts: {
   });
   return admins.length;
 }
+
+const ADMIN_REPLY_PREFIX = /^\[AdminReply\s+([^\]]+)\]\s*([\s\S]*)$/;
+
+export interface ParsedAdminReply {
+  isAdminReply: boolean;
+  adminName: string;
+  leadId: number | null;
+  leadCode: string;
+  leadName: string;
+  body: string;
+}
+
+export function formatAdminReplyMessage(opts: {
+  adminName: string;
+  leadId: number;
+  leadCode?: string;
+  leadName?: string;
+  body: string;
+}): string {
+  const safe = (v: string) => v.replace(/[\[\]|]/g, " ").trim();
+  const parts = [`leadId=${opts.leadId}`, `admin=${safe(opts.adminName || "Admin")}`];
+  if (opts.leadCode) parts.push(`leadCode=${safe(opts.leadCode)}`);
+  if (opts.leadName) parts.push(`leadName=${safe(opts.leadName)}`);
+  return `[AdminReply ${parts.join(" | ")}] ${opts.body.trim()}`;
+}
+
+export function parseCounsellorReplyNotification(raw: string): ParsedAdminReply {
+  const match = (raw ?? "").match(ADMIN_REPLY_PREFIX);
+  if (!match) {
+    return {
+      isAdminReply: false,
+      adminName: "",
+      leadId: null,
+      leadCode: "",
+      leadName: "",
+      body: raw,
+    };
+  }
+  const kv: Record<string, string> = {};
+  for (const chunk of match[1]!.split("|")) {
+    const idx = chunk.indexOf("=");
+    if (idx < 0) continue;
+    kv[chunk.slice(0, idx).trim()] = chunk.slice(idx + 1).trim();
+  }
+  return {
+    isAdminReply: true,
+    adminName: kv.admin ?? "Admin",
+    leadId: kv.leadId ? Number(kv.leadId) || null : null,
+    leadCode: kv.leadCode ?? "",
+    leadName: kv.leadName ?? "",
+    body: match[2]?.trim() ?? "",
+  };
+}
+
+export interface CoordinationThreadItem {
+  id: string;
+  sender: "counsellor" | "admin";
+  senderName: string;
+  topic: string;
+  body: string;
+  createdAt: Date;
+}
+
+export async function leadCoordinationThread(
+  leadId: number,
+  counsellorId: number | null,
+): Promise<CoordinationThreadItem[]> {
+  const [adminRows, counsellorRows] = await Promise.all([
+    prisma.notificationAdmin.findMany({
+      where: { message: { contains: `leadId=${leadId}` } },
+      orderBy: { created_at: "asc" },
+      take: 100,
+    }),
+    counsellorId
+      ? prisma.notificationCounsellor.findMany({
+          where: { counsellor_id: counsellorId, message: { contains: `leadId=${leadId}` } },
+          orderBy: { created_at: "asc" },
+          take: 100,
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const items: CoordinationThreadItem[] = [];
+  const seenCounsellorMsgs = new Set<string>();
+  for (const row of adminRows) {
+    const parsed = parseAdminNotification(row.message);
+    if (!parsed.isCoordination || parsed.leadId !== leadId) continue;
+    if (counsellorId && parsed.counsellorId && parsed.counsellorId !== counsellorId) continue;
+    // notifyAdminsFromCounsellor creates one row per active admin; deduplicate identical broadcasts.
+    const dedupeKey = `${Math.floor(row.created_at.getTime() / 2000)}|${parsed.topic}|${parsed.body}`;
+    if (seenCounsellorMsgs.has(dedupeKey)) continue;
+    seenCounsellorMsgs.add(dedupeKey);
+    items.push({
+      id: `a-${row.id}`,
+      sender: "counsellor",
+      senderName: parsed.counsellorName || "Counsellor",
+      topic: parsed.topic || "General",
+      body: parsed.body,
+      createdAt: row.created_at,
+    });
+  }
+
+  for (const row of counsellorRows) {
+    const parsed = parseCounsellorReplyNotification(row.message);
+    if (!parsed.isAdminReply || parsed.leadId !== leadId) continue;
+    items.push({
+      id: `c-${row.id}`,
+      sender: "admin",
+      senderName: parsed.adminName || "Admin",
+      topic: "Admin reply",
+      body: parsed.body,
+      createdAt: row.created_at,
+    });
+  }
+
+  items.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return items;
+}

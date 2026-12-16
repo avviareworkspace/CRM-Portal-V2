@@ -40,7 +40,10 @@ function syncActivityFormUi(root: HTMLElement) {
   if (otherWrap) {
     const showOther = outcome?.value === OTHER_OUTCOME;
     otherWrap.hidden = !showOther;
+    if (showOther) otherWrap.removeAttribute("hidden");
     otherWrap.style.display = showOther ? "block" : "none";
+    const otherInput = root.querySelector<HTMLInputElement>("#id_outcome_other");
+    if (otherInput) otherInput.required = showOther;
   }
   if (completed) {
     if (showNext) {
@@ -76,7 +79,10 @@ function syncActivityFormUi(root: HTMLElement) {
           /visit scheduled|schedule visit/i.test(nextAction.selectedOptions?.[0]?.textContent ?? ""))),
   );
   const followupLabel = root.querySelector<HTMLLabelElement>('label[for="id_followup_date"]');
-  if (followupLabel) followupLabel.textContent = isVisitNextAction ? "Visit date and time" : "Next Follow-up Date";
+  if (followupLabel) {
+    const labelText = isVisitNextAction ? "Visit date and time" : "Next Follow-up Date";
+    followupLabel.innerHTML = `${labelText}<span class="text-danger ml-1" aria-hidden="true">*</span>`;
+  }
   const nextTitleGroup = root.querySelector<HTMLElement>("#id_next_action_title")?.closest<HTMLElement>(".form-group");
   if (nextTitleGroup) {
     nextTitleGroup.hidden = isVisitNextAction;
@@ -185,8 +191,19 @@ export function ActivityClientForm({
       }
     };
 
+    const onDblClick = (event: Event) => {
+      const target = event.target as HTMLInputElement | null;
+      if (!target || target.tagName !== "INPUT" || target.type !== "datetime-local") return;
+      try {
+        target.showPicker?.();
+      } catch {
+        target.focus();
+      }
+    };
+
     root.addEventListener("change", onChange);
     root.addEventListener("click", onClick);
+    root.addEventListener("dblclick", onDblClick);
     const form = root.closest("form");
     form?.addEventListener("submit", onSubmit);
     syncActivityFormUi(root);
@@ -196,6 +213,7 @@ export function ActivityClientForm({
     return () => {
       root.removeEventListener("change", onChange);
       root.removeEventListener("click", onClick);
+      root.removeEventListener("dblclick", onDblClick);
       form?.removeEventListener("submit", onSubmit);
     };
   }, [html]);
