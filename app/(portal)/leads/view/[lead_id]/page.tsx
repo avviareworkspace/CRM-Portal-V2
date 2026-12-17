@@ -307,11 +307,18 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
             ) : null}
             <div className="mt-3">
               <h4 className="crm-section-title">Notes</h4>
-              {lead.notes ? (
-                <div className="alert alert-info mb-0" style={{ whiteSpace: "pre-wrap" }}>{lead.notes}</div>
-              ) : (
-                <p className="text-muted mb-0">No notes available.</p>
-              )}
+              {(() => {
+                const cleanNotes = (lead.notes ?? "")
+                  .split(/\r?\n/)
+                  .filter((line) => !/^\[Portal\s+/i.test(line.trim()))
+                  .join("\n")
+                  .trim();
+                return cleanNotes ? (
+                  <div className="alert alert-info mb-0" style={{ whiteSpace: "pre-wrap" }}>{cleanNotes}</div>
+                ) : (
+                  <p className="text-muted mb-0">No notes available.</p>
+                );
+              })()}
             </div>
           </div>
         </div>

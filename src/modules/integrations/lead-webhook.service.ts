@@ -170,15 +170,7 @@ export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg
     });
   }
 
-  const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
-  const eventNote = [
-    `[Portal ${p.event} ${stamp}]`,
-    p.application_number ? `App#: ${p.application_number}` : "",
-    p.payment_status ? `Payment: ${p.payment_status}${p.amount_paid != null ? ` (₹${p.amount_paid})` : ""}` : "",
-    p.notes,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const relevantNote = (p.notes ?? "").trim();
 
   if (!existing) {
     if (!p.phone) throw new Error("phone is required");
@@ -214,7 +206,7 @@ export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg
       paid_at: p.paid_at,
       expected_value: p.fee_amount ?? 0,
       actual_value: p.amount_paid ?? 0,
-      notes: eventNote,
+      notes: relevantNote,
     });
     return { ok: true, created: true, lead_id: created.id, lead_code: created.lead_id };
   }
@@ -233,11 +225,14 @@ export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg
       ? "QUALIFIED"
       : undefined;
   const [first = existing.first_name, ...rest] = (p.full_name || "").split(/\s+/).filter(Boolean);
-  const nextNotes = eventNote
-    ? existing.notes.trim()
-      ? `${existing.notes.trim()}\n${eventNote}`
-      : eventNote
-    : existing.notes;
+  const existingLines = (existing.notes ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^\[Portal\s+/i.test(l));
+  if (relevantNote && !existingLines.includes(relevantNote)) {
+    existingLines.push(relevantNote);
+  }
+  const nextNotes = existingLines.join("\n");
 
   await updateLead(existing.id, {
     ...(p.full_name ? { first_name: first.slice(0, 100), last_name: rest.join(" ").slice(0, 100) } : {}),
@@ -279,7 +274,9 @@ export async function upsertAvviarePortalEvent(raw: Record<string, unknown>, cfg
           p.event === "payment_completed"
             ? `Portal payment completed${p.amount_paid != null ? ` (₹${p.amount_paid})` : ""}`
             : `Portal application submitted${p.application_number ? ` (${p.application_number})` : ""}`,
-        description: eventNote,
+        description:
+          relevantNote ||
+          `Portal ${p.event}${p.application_number ? ` (${p.application_number})` : ""}`,
         outcome: p.payment_status || p.event,
         next_action: "",
         is_completed: true,
