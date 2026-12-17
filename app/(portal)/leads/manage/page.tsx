@@ -333,9 +333,9 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                           </td>
                           <td className="text-nowrap">
                             <div className="table-actions-group">
-                              <Link href={reverse("admin_view_lead", lead.id)} className="btn-table-action btn-outline-primary" title="View Lead Profile">
+                              <a href={reverse("admin_view_lead", lead.id)} className="btn-table-action btn-outline-primary" title="View Lead Profile">
                                 <i className="fas fa-eye" /> View
-                              </Link>
+                              </a>
                               <Link href={reverse("edit_lead", lead.id)} className="btn-table-action btn-outline-secondary" title="Edit Lead">
                                 <i className="fas fa-pen" /> Edit
                               </Link>

@@ -93,7 +93,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     prisma.business.findFirst({ where: { lead_id: leadId }, orderBy: { id: "asc" } }),
     statusHistory(leadId),
     counsellorOptions(),
-    leadCoordinationThread(leadId, lead.assigned_counsellor_id),
+    leadCoordinationThread(leadId, lead.assigned_counsellor_id).catch(() => []),
   ]);
   presentLead(lead);
   presentAll(activities, (activity) => presentActivity(activity));
@@ -112,7 +112,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
               <StatusBadge code={lead.status} />
               <PriorityBadge code={lead.priority} />
               <span className="badge badge-light" style={{ background: "rgba(255,255,255,0.12)", color: "#e2e8f0" }}>
-                {lead.source.name}
+                {lead.source?.name || "—"}
               </span>
               {lead.admission_associate ? (
                 <span className="badge badge-light" style={{ background: "rgba(11,114,0,0.35)", color: "#dcfce7" }}>
