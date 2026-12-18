@@ -55,7 +55,7 @@ export async function updateSession(mutator: (data: AppSession) => void): Promis
   const { sid, data } = await readSession();
   if (!sid) return;
   mutator(data);
-  await prisma.session.update({
+  await prisma.session.updateMany({
     where: { sid },
     data: {
       data: JSON.stringify(data),

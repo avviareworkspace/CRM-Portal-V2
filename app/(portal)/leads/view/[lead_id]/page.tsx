@@ -259,7 +259,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                         </form>
                       </td>
                     </tr>
-                    <tr><td><strong>Lead Source:</strong></td><td>{lead.source.name}</td></tr>
+                    <tr><td><strong>Lead Source:</strong></td><td>{lead.source?.name || "—"}</td></tr>
                     <tr>
                       <td><strong>Applied Via:</strong></td>
                       <td>

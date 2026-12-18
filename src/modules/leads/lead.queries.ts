@@ -1,6 +1,6 @@
 import { field, type FieldBag } from "../../http/params";
 import { normalizeLeadPhone } from "../../lib/phone";
-import { prisma, Prisma } from "../../lib/prisma";
+import { likePattern, prisma, Prisma } from "../../lib/prisma";
 import { localDayBounds, parseIsoDate } from "../../lib/time";
 import { PRESET_OUTCOMES } from "../activities/activity.form";
 
@@ -18,48 +18,56 @@ export function extractManageLeadFilters(params: FieldBag): ManageLeadFilters {
   return out;
 }
 
-function likePattern(term: string): string {
-  return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-}
-
-/** IDs whose "First Last" contains the term. Only needed when the term spans the space. */
-async function idsMatchingFullName(term: string): Promise<number[]> {
-  if (!/\s/.test(term)) return [];
+/**
+ * Collation-safe lead search IDs. Prisma binds LIKE params as utf8mb4_bin, which
+ * triggers MariaDB error 1267 on Hostinger's utf8mb4_unicode_ci columns.
+ */
+async function idsMatchingLeadSearch(rawTerm: string, assignedCounsellorId?: number): Promise<number[]> {
+  const term = rawTerm.trim();
+  if (!term) return [];
+  const pattern = likePattern(term);
+  const norm = normalizeLeadPhone(term);
+  const normPattern = norm && norm !== term.replace(/ /g, "") ? likePattern(norm) : null;
   const rows = await prisma.$queryRaw<Array<{ id: number }>>`
-    SELECT id FROM leads WHERE CONCAT(first_name, ' ', last_name) LIKE ${likePattern(term)}`;
+    SELECT DISTINCT l.id
+    FROM leads l
+    LEFT JOIN lead_sources s ON s.id = l.source_id
+    LEFT JOIN admission_associates aa ON aa.id = l.admission_associate_id
+    LEFT JOIN counsellors c ON c.id = l.assigned_counsellor_id
+    LEFT JOIN users u ON u.id = c.admin_id
+    WHERE (${assignedCounsellorId ?? null} IS NULL OR l.assigned_counsellor_id = ${assignedCounsellorId ?? 0})
+      AND (
+        l.first_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.last_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR CONCAT(l.first_name, _utf8mb4 ' ', l.last_name) COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.email COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.alternate_phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.lead_id COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.school_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.course_interested COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR s.name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.notes COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.address COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.application_number COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR aa.name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR aa.associate_code COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR u.first_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR u.last_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR CONCAT(u.first_name, _utf8mb4 ' ', u.last_name) COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR (${normPattern !== null} AND (
+          l.phone COLLATE utf8mb4_unicode_ci LIKE (${normPattern ?? ""} COLLATE utf8mb4_unicode_ci)
+          OR l.alternate_phone COLLATE utf8mb4_unicode_ci LIKE (${normPattern ?? ""} COLLATE utf8mb4_unicode_ci)
+        ))
+      )
+  `;
   return rows.map((r) => Number(r.id));
 }
 
 /** Manage Leads search: names (incl. full name), contact fields, source, notes, counsellor. */
 export async function leadSearchWhere(rawTerm: string): Promise<Prisma.LeadWhereInput> {
-  const term = rawTerm.trim();
-  if (!term) return {};
-  const contains = { contains: term };
-  const or: Prisma.LeadWhereInput[] = [
-    { first_name: contains },
-    { last_name: contains },
-    { email: contains },
-    { phone: contains },
-    { alternate_phone: contains },
-    { lead_id: contains },
-    { school_name: contains },
-    { course_interested: contains },
-    { source: { is: { name: contains } } },
-    { notes: contains },
-    { address: contains },
-    { application_number: contains },
-    { admission_associate: { is: { name: contains } } },
-    { admission_associate: { is: { associate_code: contains } } },
-    { assigned_counsellor: { is: { admin: { is: { first_name: contains } } } } },
-    { assigned_counsellor: { is: { admin: { is: { last_name: contains } } } } },
-  ];
-  const fullNameIds = await idsMatchingFullName(term);
-  if (fullNameIds.length) or.push({ id: { in: fullNameIds } });
-  const norm = normalizeLeadPhone(term);
-  if (norm && norm !== term.replace(/ /g, "")) {
-    or.push({ phone: { contains: norm } }, { alternate_phone: { contains: norm } });
-  }
-  return { OR: or };
+  if (!rawTerm.trim()) return {};
+  return { id: { in: await idsMatchingLeadSearch(rawTerm) } };
 }
 
 export async function manageLeadsWhere(params: FieldBag): Promise<Prisma.LeadWhereInput> {
@@ -121,21 +129,8 @@ async function idsByLatestOutcome(counsellorId: number, filter: string): Promise
 
 export async function myLeadsWhere(counsellorId: number, f: MyLeadFilters): Promise<Prisma.LeadWhereInput> {
   const and: Prisma.LeadWhereInput[] = [{ assigned_counsellor_id: counsellorId }];
-  if (f.search) {
-    const contains = { contains: f.search };
-    and.push({
-      OR: [
-        { first_name: contains },
-        { last_name: contains },
-        { email: contains },
-        { phone: contains },
-        { alternate_phone: contains },
-        { lead_id: contains },
-        { school_name: contains },
-        { course_interested: contains },
-        { source: { is: { name: contains } } },
-      ],
-    });
+  if (f.search?.trim()) {
+    and.push({ id: { in: await idsMatchingLeadSearch(f.search, counsellorId) } });
   }
   if (f.status) and.push({ status: f.status });
   if (f.priority) and.push({ priority: f.priority });

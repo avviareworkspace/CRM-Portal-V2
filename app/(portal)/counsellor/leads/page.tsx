@@ -204,7 +204,7 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
               </div>
               {filtersActive ? (
                 <p className="mb-2">
-                  <Link className="btn btn-sm btn-secondary mr-2" href={reverse("my_leads")}>Clear filters</Link>
+                  <a className="btn btn-sm btn-secondary mr-2" href={reverse("my_leads")}>Clear filters</a>
                   <strong>{leads.paginator.count}</strong> leads match
                   {totalAssigned !== leads.paginator.count ? <span className="text-muted"> (of {totalAssigned} assigned to you)</span> : null}
                   {field(query, "search") ? <span className="badge badge-light border ml-1">Search: {field(query, "search")}</span> : null}
@@ -237,21 +237,21 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                             <RevealPhoneButton url={reverse("reveal_phone", lead.id)} masked={masked(lead.phone)} />
                           ) : <span className="text-muted">Not provided</span>}
                         </td>
-                        <td>{lead.source?.name}</td>
+                        <td>{lead.source?.name || "—"}</td>
                         <td><StatusBadge code={lead.status} /></td>
                         <td><PriorityBadge code={lead.priority} /></td>
                         <td>{recent ? recent.subject.slice(0, 70) : "—"}</td>
                         <td className="text-nowrap">
                           <div className="table-actions-group">
-                            <Link className="btn-table-action btn-outline-primary" href={reverse("lead_detail", lead.id)}>
+                            <a className="btn-table-action btn-outline-primary" href={reverse("lead_detail", lead.id)}>
                               <i className="fas fa-eye" /> View
-                            </Link>
-                            <Link
+                            </a>
+                            <a
                               className="btn-table-action btn-outline-success"
                               href={`${reverse("add_lead_activity", lead.id)}${queryWithoutPage ? `?${queryWithoutPage}` : ""}`}
                             >
                               <i className="fas fa-plus" /> Activity
-                            </Link>
+                            </a>
                           </div>
                         </td>
                       </tr>

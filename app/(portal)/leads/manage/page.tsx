@@ -229,7 +229,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
               </div>
               {filtersActive ? (
                 <div className="mb-2">
-                  <Link href={reverse("manage_leads")} className="btn btn-sm btn-secondary">Clear Filters</Link>
+                  <a href={reverse("manage_leads")} className="btn btn-sm btn-secondary">Clear Filters</a>
                   <span className="ml-2">
                     {filters.search ? <span className="badge badge-info mr-1">Search: {filters.search}</span> : null}
                     {filters.status ? <span className="badge badge-info mr-1">Status: {statusDisplay}</span> : null}
@@ -306,7 +306,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                             <div className="small text-muted mt-1">{lead.school_name || "-"}</div>
                           </td>
                           <td>
-                            <div>{lead.source.name}</div>
+                            <div>{lead.source?.name || "—"}</div>
                             <div className="mt-1">
                               {lead.admission_associate ? (
                                 <span className="badge badge-info" title={lead.admission_associate.associate_code}>
@@ -336,12 +336,12 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                               <a href={reverse("admin_view_lead", lead.id)} className="btn-table-action btn-outline-primary" title="View Lead Profile">
                                 <i className="fas fa-eye" /> View
                               </a>
-                              <Link href={reverse("edit_lead", lead.id)} className="btn-table-action btn-outline-secondary" title="Edit Lead">
+                              <a href={reverse("edit_lead", lead.id)} className="btn-table-action btn-outline-secondary" title="Edit Lead">
                                 <i className="fas fa-pen" /> Edit
-                              </Link>
-                              <Link href={reverse("transfer_lead", lead.id)} className="btn-table-action btn-outline-warning" title="Transfer Lead">
+                              </a>
+                              <a href={reverse("transfer_lead", lead.id)} className="btn-table-action btn-outline-warning" title="Transfer Lead">
                                 <i className="fas fa-share" /> Transfer
-                              </Link>
+                              </a>
                               {canDelete ? (
                                 <ConfirmButton
                                   formAction={deleteLead.bind(null, lead.id)}

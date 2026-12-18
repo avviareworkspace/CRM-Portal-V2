@@ -21,24 +21,39 @@ function poolConfigFromUrl(url: string) {
     password: decodeURIComponent(u.password),
     database,
     connectionLimit: Math.min(Math.max(config.databasePoolSize, 1), 10),
+    minimumIdle: 1,
+    idleTimeout: 60,
     connectTimeout: 15_000,
     acquireTimeout: 15_000,
     // MySQL 8 caching_sha2_password on shared hosts often needs this for TCP clients.
     allowPublicKeyRetrieval: true,
+    collation: "UTF8MB4_UNICODE_CI",
     ssl: u.searchParams.get("ssl") === "true" ? { rejectUnauthorized: true } : undefined,
   };
 }
 
-const poolConfig = poolConfigFromUrl(config.databaseUrl);
-logger.info(
-  { host: poolConfig.host, port: poolConfig.port, user: poolConfig.user, database: poolConfig.database },
-  "Prisma MariaDB pool configured",
-);
+export function likePattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
 
-export const prisma = new PrismaClient({
-  adapter: new PrismaMariaDb(poolConfig),
-  log: config.debug ? ["warn", "error"] : ["error"],
-});
+const globalForPrisma = globalThis as unknown as {
+  __crmPrisma?: PrismaClient;
+};
+
+function createPrismaClient(): PrismaClient {
+  const poolConfig = poolConfigFromUrl(config.databaseUrl);
+  logger.info(
+    { host: poolConfig.host, port: poolConfig.port, user: poolConfig.user, database: poolConfig.database },
+    "Prisma MariaDB pool configured",
+  );
+  return new PrismaClient({
+    adapter: new PrismaMariaDb(poolConfig),
+    log: config.debug ? ["warn", "error"] : ["error"],
+  });
+}
+
+export const prisma: PrismaClient = globalForPrisma.__crmPrisma ?? createPrismaClient();
+globalForPrisma.__crmPrisma = prisma;
 
 export type Tx = Prisma.TransactionClient;
 export type Db = PrismaClient | Tx;

@@ -1,5 +1,5 @@
 import type { Prisma } from "../../lib/prisma";
-import { prisma } from "../../lib/prisma";
+import { likePattern, prisma } from "../../lib/prisma";
 import { formatHumanDateTime } from "../../lib/time";
 import { ADMISSION_CALL_STATUS, choiceLabel, presentStudentActivity, presentUser } from "../presenters";
 import { counsellorOptions } from "../users/user-options";
@@ -20,18 +20,28 @@ export function admittedDueWhere(): Prisma.AdmittedStudentWhereInput {
   return { OR: [{ next_follow_up: { lte: new Date() } }, { next_follow_up: null }] };
 }
 
-export function filterAdmittedStudents(opts: {
+export async function filterAdmittedStudents(opts: {
   search?: string;
   status?: string;
   counsellorId?: string;
   due?: boolean;
   assignedCounsellorId?: number;
-}): Prisma.AdmittedStudentWhereInput {
+}): Promise<Prisma.AdmittedStudentWhereInput> {
   const and: Prisma.AdmittedStudentWhereInput[] = [];
   if (opts.assignedCounsellorId) and.push({ assigned_counsellor_id: opts.assignedCounsellorId });
-  if (opts.search) {
-    const contains = { contains: opts.search };
-    and.push({ OR: [{ name: contains }, { phone: contains }, { course: contains }] });
+  const term = opts.search?.trim() ?? "";
+  if (term) {
+    const pattern = likePattern(term);
+    const rows = await prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM admitted_students
+      WHERE (${opts.assignedCounsellorId ?? null} IS NULL OR assigned_counsellor_id = ${opts.assignedCounsellorId ?? 0})
+        AND (
+          name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR course COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        )
+    `;
+    and.push({ id: { in: rows.map((r) => Number(r.id)) } });
   }
   if (opts.status) and.push({ call_status: opts.status });
   if (opts.counsellorId === "none") and.push({ assigned_counsellor_id: null });

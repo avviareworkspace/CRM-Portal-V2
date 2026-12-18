@@ -19,7 +19,7 @@ export default async function CounsellorAdmissionPage({ searchParams }: { search
   const status = field(query, "status");
   const search = field(query, "search");
   const due = field(query, "due");
-  const where = filterAdmittedStudents({ search, status, due: due === "1", assignedCounsellorId: counsellor.id });
+  const where = await filterAdmittedStudents({ search, status, due: due === "1", assignedCounsellorId: counsellor.id });
   const students = await paginate(
     query.page,
     25,

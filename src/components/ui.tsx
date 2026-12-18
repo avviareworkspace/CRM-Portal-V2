@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { templateLookups } from "../modules/reference/reference.service";
 import type { Page } from "../lib/pagination";
 import { withQuery } from "../http/urls";
@@ -106,25 +105,25 @@ export function Pager<T>({ page, path, query }: { page: Page<T>; path: string; q
       <ul className="pagination pagination-sm m-0">
         <li className={`page-item${page.has_previous ? "" : " disabled"}`}>
           {page.has_previous ? (
-            <Link className="page-link" href={href(page.previous_page_number)}>
+            <a className="page-link" href={href(page.previous_page_number)}>
               Previous
-            </Link>
+            </a>
           ) : (
             <span className="page-link">Previous</span>
           )}
         </li>
         {pages.map((n) => (
           <li key={n} className={`page-item${n === page.number ? " active" : ""}`}>
-            <Link className="page-link" href={href(n)}>
+            <a className="page-link" href={href(n)}>
               {n}
-            </Link>
+            </a>
           </li>
         ))}
         <li className={`page-item${page.has_next ? "" : " disabled"}`}>
           {page.has_next ? (
-            <Link className="page-link" href={href(page.next_page_number)}>
+            <a className="page-link" href={href(page.next_page_number)}>
               Next
-            </Link>
+            </a>
           ) : (
             <span className="page-link">Next</span>
           )}

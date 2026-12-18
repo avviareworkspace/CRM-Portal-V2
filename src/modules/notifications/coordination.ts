@@ -197,18 +197,24 @@ export async function leadCoordinationThread(
   leadId: number,
   counsellorId: number | null,
 ): Promise<CoordinationThreadItem[]> {
+  const markerPattern = `%leadId=${leadId}%`;
   const [adminRows, counsellorRows] = await Promise.all([
-    prisma.notificationAdmin.findMany({
-      where: { message: { contains: `leadId=${leadId}` } },
-      orderBy: { created_at: "asc" },
-      take: 100,
-    }),
+    prisma.$queryRaw<Array<{ id: number; message: string; created_at: Date }>>`
+      SELECT id, message, created_at
+      FROM admin_notifications
+      WHERE message COLLATE utf8mb4_unicode_ci LIKE (${markerPattern} COLLATE utf8mb4_unicode_ci)
+      ORDER BY created_at ASC
+      LIMIT 100
+    `,
     counsellorId
-      ? prisma.notificationCounsellor.findMany({
-          where: { counsellor_id: counsellorId, message: { contains: `leadId=${leadId}` } },
-          orderBy: { created_at: "asc" },
-          take: 100,
-        })
+      ? prisma.$queryRaw<Array<{ id: number; message: string; created_at: Date }>>`
+          SELECT id, message, created_at
+          FROM counsellor_notifications
+          WHERE counsellor_id = ${counsellorId}
+            AND message COLLATE utf8mb4_unicode_ci LIKE (${markerPattern} COLLATE utf8mb4_unicode_ci)
+          ORDER BY created_at ASC
+          LIMIT 100
+        `
       : Promise.resolve([]),
   ]);
 

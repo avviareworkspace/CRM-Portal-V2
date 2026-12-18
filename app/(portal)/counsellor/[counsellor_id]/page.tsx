@@ -691,7 +691,7 @@ export default async function CounsellorDetailPage({
                                     {activity.lead.first_name} {activity.lead.last_name}
                                   </Link>
                                 </td>
-                                <td>{activity.lead.source.name}</td>
+                                <td>{activity.lead.source?.name || "—"}</td>
                                 <td>
                                   {type ? (
                                     <span className={`badge badge-${badgeColor(type.color)}`}>

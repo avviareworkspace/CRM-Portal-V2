@@ -32,7 +32,7 @@ export default async function ManageAdmittedStudentsPage({ searchParams }: { sea
   const search = field(query, "search");
   const status = field(query, "status");
   const counsellorId = field(query, "counsellor");
-  const where = filterAdmittedStudents({ search, status, counsellorId });
+  const where = await filterAdmittedStudents({ search, status, counsellorId });
   const students = await paginate(
     query.page,
     25,

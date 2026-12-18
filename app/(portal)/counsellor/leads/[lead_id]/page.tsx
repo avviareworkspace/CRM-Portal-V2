@@ -146,7 +146,7 @@ export default async function LeadDetailPage({
     (activity) => presentActivity(activity),
   );
   await logDataAccess(await accessActor(user.id), "view_lead_detail", { counsellorId: counsellor.id, leadId: raw.id });
-  await maybeAlertLeadViewBurst(profile);
+  await maybeAlertLeadViewBurst(profile).catch(() => undefined);
   const lead = presentLead(raw);
   const [history, profileEdits, statuses, nextActionRows, associate, academicProfile, coordinationThread] = await Promise.all([
     statusHistory(lead.id),
@@ -157,7 +157,7 @@ export default async function LeadDetailPage({
       ? prisma.admissionAssociate.findUnique({ where: { id: lead.admission_associate_id } })
       : Promise.resolve(null),
     prisma.leadAcademicProfile.findUnique({ where: { lead_id: lead.id } }),
-    leadCoordinationThread(lead.id, counsellor.id),
+    leadCoordinationThread(lead.id, counsellor.id).catch(() => []),
   ]);
   const nextNames = Object.fromEntries(nextActionRows);
   const blankPhone = AlternatePhoneForm.create();

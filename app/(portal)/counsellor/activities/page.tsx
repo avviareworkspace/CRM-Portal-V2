@@ -2,7 +2,7 @@ import Link from "next/link";
 import { field } from "@/http/params";
 import { reverse, withQuery } from "@/http/urls";
 import { paginate, type Page } from "@/lib/pagination";
-import { prisma, type Prisma } from "@/lib/prisma";
+import { likePattern, prisma, type Prisma } from "@/lib/prisma";
 import { formatDjango, localDayBounds, parseIsoDate } from "@/lib/time";
 import { ADMISSION_ACTIVITY_TYPES, presentActivity, presentAll, presentStudentActivity } from "@/modules/presenters";
 import { activityTypeChoices, nextActionChoices } from "@/modules/reference/reference.service";
@@ -15,24 +15,30 @@ import { deleteLeadActivity } from "../_lib/lead-actions";
 
 export const metadata = { title: "Follow-ups" };
 
-function activityWhere(counsellorId: number, q: Record<string, string>): Prisma.LeadActivityWhereInput {
+async function activityWhere(counsellorId: number, q: Record<string, string>): Promise<Prisma.LeadActivityWhereInput> {
   const and: Prisma.LeadActivityWhereInput[] = [{ counsellor_id: counsellorId }];
-  const search = field(q, "search");
+  const search = field(q, "search").trim();
   if (search) {
-    const contains = { contains: search };
-    and.push({
-      OR: [
-        { subject: contains },
-        { outcome: contains },
-        { description: contains },
-        { lead: { is: { first_name: contains } } },
-        { lead: { is: { last_name: contains } } },
-        { lead: { is: { lead_id: contains } } },
-        { lead: { is: { email: contains } } },
-        { lead: { is: { phone: contains } } },
-        { lead: { is: { school_name: contains } } },
-      ],
-    });
+    const pattern = likePattern(search);
+    const rows = await prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT la.id
+      FROM lead_activities la
+      INNER JOIN leads l ON l.id = la.lead_id
+      WHERE la.counsellor_id = ${counsellorId}
+        AND (
+          la.subject COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR la.outcome COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR la.description COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR l.first_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR l.last_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR CONCAT(l.first_name, _utf8mb4 ' ', l.last_name) COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR l.lead_id COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR l.email COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR l.phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR l.school_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        )
+    `;
+    and.push({ id: { in: rows.map((r) => Number(r.id)) } });
   }
   const type = field(q, "activity_type");
   if (type) and.push({ activity_type: type });
@@ -64,20 +70,25 @@ function activityWhere(counsellorId: number, q: Record<string, string>): Prisma.
   return { AND: and };
 }
 
-function studentActivityWhere(counsellorId: number, q: Record<string, string>): Prisma.AdmittedStudentActivityWhereInput {
+async function studentActivityWhere(counsellorId: number, q: Record<string, string>): Promise<Prisma.AdmittedStudentActivityWhereInput> {
   const and: Prisma.AdmittedStudentActivityWhereInput[] = [{ counsellor_id: counsellorId }];
-  const search = field(q, "s_search");
+  const search = field(q, "s_search").trim();
   if (search) {
-    const contains = { contains: search };
-    and.push({
-      OR: [
-        { subject: contains },
-        { description: contains },
-        { student: { is: { name: contains } } },
-        { student: { is: { phone: contains } } },
-        { student: { is: { course: contains } } },
-      ],
-    });
+    const pattern = likePattern(search);
+    const rows = await prisma.$queryRaw<Array<{ id: number }>>`
+      SELECT sa.id
+      FROM admitted_student_activities sa
+      INNER JOIN admitted_students st ON st.id = sa.student_id
+      WHERE sa.counsellor_id = ${counsellorId}
+        AND (
+          sa.subject COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR sa.description COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR st.name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR st.phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+          OR st.course COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        )
+    `;
+    and.push({ id: { in: rows.map((r) => Number(r.id)) } });
   }
   const type = field(q, "s_activity_type");
   if (type) and.push({ activity_type: type });
@@ -98,11 +109,11 @@ function Spager<T>({ page, path, query }: { page: Page<T>; path: string; query: 
     <nav aria-label="Student pagination">
       <ul className="pagination pagination-sm m-0">
         <li className={`page-item${page.has_previous ? "" : " disabled"}`}>
-          {page.has_previous ? <Link className="page-link" href={href(page.previous_page_number)}>Previous</Link> : <span className="page-link">Previous</span>}
+          {page.has_previous ? <a className="page-link" href={href(page.previous_page_number)}>Previous</a> : <span className="page-link">Previous</span>}
         </li>
         <li className="page-item active"><span className="page-link">{page.number}</span></li>
         <li className={`page-item${page.has_next ? "" : " disabled"}`}>
-          {page.has_next ? <Link className="page-link" href={href(page.next_page_number)}>Next</Link> : <span className="page-link">Next</span>}
+          {page.has_next ? <a className="page-link" href={href(page.next_page_number)}>Next</a> : <span className="page-link">Next</span>}
         </li>
       </ul>
     </nav>
@@ -115,7 +126,7 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
   const canAdmission = counsellor.can_handle_admission_followup;
   let activeTab = field(query, "tab") || "leads";
   if (!canAdmission || (activeTab !== "leads" && activeTab !== "students")) activeTab = "leads";
-  const leadWhere = activityWhere(counsellor.id, query);
+  const leadWhere = await activityWhere(counsellor.id, query);
   const [leadActivities, pendingCount, completedCount, types, rawNextChoices] = await Promise.all([
     paginate(
       query.page,
@@ -139,7 +150,7 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
 
   let studentActivities = null;
   if (canAdmission) {
-    const sWhere = studentActivityWhere(counsellor.id, query);
+    const sWhere = await studentActivityWhere(counsellor.id, query);
     studentActivities = await paginate(
       query.spage,
       25,
