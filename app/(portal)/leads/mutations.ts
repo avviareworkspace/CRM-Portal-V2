@@ -3,6 +3,7 @@
 import { unstable_rethrow, notFound, redirect } from "next/navigation";
 import { executeAcademicRouting } from "@/modules/ai/ai.service";
 import { assignLeads, UNASSIGNED_ASSIGN_BATCH, unassignedAssignmentMessage } from "@/modules/leads/assignment.service";
+import { runAutoAssignRulesOnUnassigned, saveAutoAssignConfig } from "@/modules/leads/auto-assign.service";
 import { notifyLeadsAssigned } from "@/modules/notifications/assignment-notifications";
 import { fullName } from "@/modules/presenters";
 import { deleteLeads } from "@/modules/leads/lead.repository";
@@ -196,6 +197,61 @@ export async function assignSelectedLeads(fd: FormData): Promise<void> {
   redirect(reverse("manage_leads"));
 }
 
+export async function assignRowLead(leadId: number, fd: FormData): Promise<void> {
+  await requireAdmin();
+  const body = recordFromFormData(fd);
+  const raw = field(body, `row_counsellor_${leadId}`);
+  const returnTo = field(body, "return_to");
+  const backUrl = returnTo.startsWith("/leads/manage") ? returnTo : reverse("manage_leads");
+  if (!raw || !/^\d+$/.test(raw)) {
+    await flash("warning", "Please select a counsellor to assign.");
+    redirect(backUrl);
+  }
+  try {
+    const counsellor = await prisma.counsellor.findFirst({
+      where: { id: Number(raw), is_active: true },
+      include: { admin: true },
+    });
+    if (!counsellor) {
+      await flash("error", "Selected counsellor was not found or is inactive.");
+      redirect(backUrl);
+    }
+    const lead = await prisma.lead.findUnique({
+      where: { id: leadId },
+      select: {
+        id: true,
+        first_name: true,
+        last_name: true,
+        lead_id: true,
+        source_id: true,
+        assigned_counsellor_id: true,
+        source: { select: { name: true } },
+      },
+    });
+    if (!lead) {
+      await flash("warning", "Lead was not found.");
+      redirect(backUrl);
+    }
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: {
+        assigned_counsellor_id: counsellor.id,
+        ...(lead.assigned_counsellor_id && lead.assigned_counsellor_id !== counsellor.id
+          ? { previous_counsellor_id: lead.assigned_counsellor_id }
+          : {}),
+      },
+    });
+    lead.assigned_counsellor_id = counsellor.id;
+    await notifyLeadsAssigned([lead]);
+    await invalidateAdminDashboard();
+    await flash("success", `Assigned ${lead.first_name} ${lead.last_name} to ${fullName(counsellor.admin)}.`);
+  } catch (err) {
+    unstable_rethrow(err);
+    await flash("error", failureText("Could not assign lead", err));
+  }
+  redirect(backUrl);
+}
+
 export async function assignUnassigned(fd: FormData): Promise<void> {
   await requireAdmin();
   const body = recordFromFormData(fd);
@@ -280,4 +336,44 @@ export async function manualRoute(leadId: number, fd: FormData): Promise<void> {
     await flash("error", failureText("Error in manual routing", err));
   }
   redirect(reverse("admin_view_lead", leadId));
+}
+
+export async function saveAutoAssignSettings(fd: FormData): Promise<void> {
+  await requireAdmin();
+  try {
+    const raw = field(recordFromFormData(fd), "auto_assign_payload");
+    const parsed = raw ? (JSON.parse(raw) as unknown) : {};
+    const saved = await saveAutoAssignConfig(parsed);
+    await flash(
+      "success",
+      `Auto-assignment settings saved (${saved.enabled ? "Enabled" : "Disabled"}, ${saved.rules.length} rule(s)).`,
+    );
+  } catch (err) {
+    unstable_rethrow(err);
+    await flash("error", failureText("Could not save auto-assignment settings", err));
+  }
+  redirect(reverse("assign_leads_to_counsellors"));
+}
+
+export async function runAutoAssignRules(): Promise<void> {
+  await requireAdmin();
+  try {
+    const { assigned, remaining } = await runAutoAssignRulesOnUnassigned(UNASSIGNED_ASSIGN_BATCH);
+    await invalidateAdminDashboard();
+    if (assigned === 0) {
+      await flash(
+        "info",
+        remaining > 0
+          ? `No unassigned leads matched your auto-assign rules (${remaining} unassigned remain).`
+          : "No unassigned leads found!",
+      );
+    } else {
+      const extra = remaining > 0 ? ` ${remaining} unassigned leads remain — run again to continue.` : "";
+      await flash("success", `Auto-assigned ${assigned} lead(s) using your routing rules.${extra}`);
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+    await flash("error", failureText("Auto-assignment run failed", err));
+  }
+  redirect(reverse("assign_leads_to_counsellors"));
 }

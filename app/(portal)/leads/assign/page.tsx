@@ -3,9 +3,11 @@ import { Card, PageHeader } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { roundHalfEven } from "@/lib/numbers";
 import { prisma } from "@/lib/prisma";
+import { getAutoAssignConfig } from "@/modules/leads/auto-assign.service";
 import { fullName, presentAll, presentCounsellor } from "@/modules/presenters";
 import { requireAdmin } from "@/server/actor";
 import { assignUnassigned } from "../mutations";
+import { AutoAssignSettingsCard } from "./auto-assign-settings";
 
 export const metadata = { title: "Assign Leads to Counsellors" };
 
@@ -42,17 +44,25 @@ const METHODS = [
 
 export default async function AssignLeadsPage() {
   await requireAdmin();
-  const [unassignedCount, activeCount, assignedTotal, oldest, workload] = await Promise.all([
-    prisma.lead.count({ where: { assigned_counsellor_id: null } }),
-    prisma.counsellor.count({ where: { is_active: true } }),
-    prisma.lead.count({ where: { assigned_counsellor_id: { not: null } } }),
-    prisma.lead.findFirst({ where: { assigned_counsellor_id: null }, orderBy: { created_at: "asc" }, select: { created_at: true } }),
-    prisma.counsellor.findMany({
-      where: { is_active: true },
-      include: { admin: true, _count: { select: { leads: true } } },
-      orderBy: [{ admin: { first_name: "asc" } }, { admin: { last_name: "asc" } }],
-    }),
-  ]);
+  const [unassignedCount, activeCount, assignedTotal, oldest, workload, autoAssignConfig, sources, associates] =
+    await Promise.all([
+      prisma.lead.count({ where: { assigned_counsellor_id: null } }),
+      prisma.counsellor.count({ where: { is_active: true } }),
+      prisma.lead.count({ where: { assigned_counsellor_id: { not: null } } }),
+      prisma.lead.findFirst({ where: { assigned_counsellor_id: null }, orderBy: { created_at: "asc" }, select: { created_at: true } }),
+      prisma.counsellor.findMany({
+        where: { is_active: true },
+        include: { admin: true, _count: { select: { leads: true } } },
+        orderBy: [{ admin: { first_name: "asc" } }, { admin: { last_name: "asc" } }],
+      }),
+      getAutoAssignConfig(),
+      prisma.leadSource.findMany({ where: { is_active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      prisma.admissionAssociate.findMany({
+        where: { is_active: true },
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, associate_code: true },
+      }),
+    ]);
   const counsellorWorkload = workload.map((counsellor) => {
     const n = counsellor._count.leads;
     const [capacity, status] = n <= 10 ? ["Low (≤10 leads)", "LOW"] : n <= 25 ? ["Medium (11-25 leads)", "MEDIUM"] : ["High (26+ leads)", "HIGH"];
@@ -126,6 +136,15 @@ export default async function AssignLeadsPage() {
               </div>
             </div>
           </div>
+
+          {/* Auto-Assignment Rules & Settings */}
+          <AutoAssignSettingsCard
+            initialConfig={autoAssignConfig}
+            sources={sources.map((s) => ({ id: s.id, label: s.name }))}
+            associates={associates.map((a) => ({ id: a.id, label: `${a.name} (${a.associate_code})` }))}
+            counsellors={counsellors.map((c) => ({ id: c.id, label: fullName(c.admin) }))}
+            unassignedCount={unassignedCount}
+          />
 
           {/* Allocation Methods */}
           <div className="card shadow-none mb-4">

@@ -12,7 +12,7 @@ import { adminCan } from "@/server/auth";
 import { readSearch, type SearchParams } from "@/server/request";
 import { DELETE_ALL_CONFIRM_PHRASE } from "../format";
 import { ConfirmButton, SelectAll } from "./controls";
-import { assignSelectedLeads, bulkDeleteLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
+import { assignRowLead, assignSelectedLeads, bulkDeleteLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
 
 export const metadata = { title: "Manage Leads" };
 
@@ -62,6 +62,10 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
   const priorityDisplay = filters.priority ? (new Map(LEAD_PRIORITIES).get(filters.priority) ?? filters.priority) : "";
   const filtersActive = Object.keys(filters).length > 0;
   const filteredCount = leads.paginator.count;
+  const returnQs = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) returnQs.set(k, v);
+  if (search.page) returnQs.set("page", search.page);
+  const currentManageUrl = `${reverse("manage_leads")}${returnQs.toString() ? `?${returnQs.toString()}` : ""}`;
 
   return (
     <>
@@ -269,6 +273,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
 
             <form action={bulkDeleteLeads} className="mt-3">
               <input type="hidden" name="transfer_scope" value="selected" />
+              <input type="hidden" name="return_to" value={currentManageUrl} />
               <div className="table-responsive">
                 <table className="table table-bordered table-striped crm-leads-table">
                   <thead>
@@ -329,7 +334,33 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                             <div className="mt-1"><PriorityBadge code={lead.priority} /></div>
                           </td>
                           <td>
-                            {lead.assigned_counsellor ? fullName(lead.assigned_counsellor.admin) : <span className="text-muted">Not assigned</span>}
+                            {lead.assigned_counsellor ? (
+                              fullName(lead.assigned_counsellor.admin)
+                            ) : (
+                              <div className="d-flex align-items-center" style={{ gap: "0.35rem", minWidth: "185px" }}>
+                                <select
+                                  name={`row_counsellor_${lead.id}`}
+                                  aria-label={`Assign counsellor to ${lead.first_name} ${lead.last_name}`}
+                                  className="form-control form-control-sm"
+                                  defaultValue=""
+                                >
+                                  <option value="">Not assigned…</option>
+                                  {counsellorRows.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {fullName(c.admin)}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="submit"
+                                  formAction={assignRowLead.bind(null, lead.id)}
+                                  className="btn btn-sm btn-success text-nowrap"
+                                  title="Assign Counsellor"
+                                >
+                                  Assign
+                                </button>
+                              </div>
+                            )}
                           </td>
                           <td className="text-nowrap">
                             <div className="table-actions-group">

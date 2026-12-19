@@ -3,6 +3,7 @@ import { isUniqueViolation, prisma, type Db, type Prisma } from "../../lib/prism
 import { invalidateAdminDashboard } from "../dashboard/cache-keys";
 import { notifyLeadAssigned } from "../notifications/assignment-notifications";
 import { fallbackLeadId, formatLeadId, maxNumericLeadId } from "./lead-ids";
+import { tryAutoAssignNewLead } from "./auto-assign.service";
 
 export type LeadCreateData = Omit<Prisma.LeadUncheckedCreateInput, "id" | "lead_id" | "notes" | "address" | "enrichment_notes" | "routing_reason"> & {
   lead_id?: string;
@@ -41,7 +42,10 @@ const ASSIGNMENT_SELECT = {
  * Create a lead the way Lead.save() did: normalised phones, derived
  * `is_graduated`, sequential L-000001 IDs with retry on collision.
  */
-export async function createLead(input: LeadCreateData, options: { db?: Db; notifyAssignment?: boolean } = {}) {
+export async function createLead(
+  input: LeadCreateData,
+  options: { db?: Db; notifyAssignment?: boolean; skipAutoAssign?: boolean } = {},
+) {
   const db = options.db ?? prisma;
   const data = normaliseContactFields({
     notes: "",
@@ -70,7 +74,15 @@ export async function createLead(input: LeadCreateData, options: { db?: Db; noti
     });
   }
 
-  if (created.assigned_counsellor_id && options.notifyAssignment !== false) await notifyLeadAssigned(created, db);
+  if (created.assigned_counsellor_id && options.notifyAssignment !== false) {
+    await notifyLeadAssigned(created, db);
+  } else if (!created.assigned_counsellor_id && !options.db && !options.skipAutoAssign) {
+    const autoAssigned = await tryAutoAssignNewLead(created.id);
+    if (autoAssigned) {
+      const updated = await prisma.lead.findUnique({ where: { id: created.id }, select: ASSIGNMENT_SELECT });
+      if (updated) created = updated;
+    }
+  }
   await invalidateAdminDashboard();
   return created;
 }
