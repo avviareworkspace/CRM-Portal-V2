@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: {
     default: "Avviare Educational Hub",
-    template: "Avviare Educational Hub | %s",
+    template: "%s | Avviare Educational Hub",
   },
   icons: {
     icon: "/static/assests/avviare-crest.png",

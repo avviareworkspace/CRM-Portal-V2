@@ -33,16 +33,12 @@ export function activityFormMarkup(form: Form): string {
   if (nonField) parts.push(nonField);
   for (const hidden of form.hidden_fields) parts.push(hidden.html());
 
-  const topGrid = ["activity_type", "subject"]
-    .map((name) => byName.get(name))
-    .filter((bound): bound is BoundField => Boolean(bound));
-  if (topGrid.length) {
-    parts.push(`<div class="crm-activity-form-grid">${topGrid.map((bound) => fieldGroup(bound)).join("")}</div>`);
-  }
+  const activityType = byName.get("activity_type");
+  if (activityType) parts.push(fieldGroup(activityType));
 
   const order = hideCompletionFields
-    ? ["description", "duration", "outcome_preset"]
-    : ["description", "duration", "is_completed", "scheduled_date", "outcome_preset"];
+    ? ["description", "outcome_preset", "lead_status"]
+    : ["description", "is_completed", "scheduled_date", "outcome_preset", "lead_status"];
   for (const name of order) {
     const bound = byName.get(name);
     if (!bound) continue;
@@ -87,10 +83,12 @@ export function activityFormMarkup(form: Form): string {
   const rendered = new Set([
     "activity_type",
     "subject",
+    "duration",
     ...order,
     "is_completed",
     "scheduled_date",
     "outcome_other",
+    "lead_status",
     "has_next_action",
     "next_action",
     "next_action_title",

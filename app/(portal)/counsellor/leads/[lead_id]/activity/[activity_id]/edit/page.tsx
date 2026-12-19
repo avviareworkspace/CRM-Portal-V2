@@ -34,7 +34,7 @@ async function save(
 ): Promise<FormState> {
   "use server";
   const { counsellor, lead, activity } = await ownedActivity(leadId, activityId);
-  const form = await LeadActivityForm.create({ ...(await formInput(fd)), instance: activity, attend: attendMode });
+  const form = await LeadActivityForm.create({ ...(await formInput(fd)), instance: activity, attend: attendMode, leadStatus: lead.status });
   if (!(await form.isValid())) {
     await flash("error", "Please fill the form properly!");
     return { markup: activityFormMarkup(form) };
@@ -48,6 +48,7 @@ async function save(
       isCompleted: saved.is_completed,
       followupDate: form.hasNextAction() ? form.cleaned_data.followup_date : null,
       clearFollowupWhenNone: !activity.is_completed && saved.is_completed,
+      explicitStatus: form.changedLeadStatus(lead.status),
     });
     if (form.hasNextAction() && form.cleaned_data.followup_date) {
       if (await isActivityFrozen(counsellor.id)) {
@@ -86,7 +87,7 @@ export default async function EditActivityPage({
   const lead = presentLead(raw);
   const activity = presentActivity(rawActivity);
   const attendMode = query.attend === "1" || !rawActivity.is_completed;
-  const blank = await LeadActivityForm.create({ instance: rawActivity, attend: attendMode });
+  const blank = await LeadActivityForm.create({ instance: rawActivity, attend: attendMode, leadStatus: lead.status });
   const filters = myLeadFiltersFrom(query);
   return (
     <div className="crm-lead-page">

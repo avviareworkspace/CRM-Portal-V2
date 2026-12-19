@@ -11,7 +11,7 @@ import { reverse } from "../../../../src/http/urls";
 import { formatHumanDateTime, localNow } from "../../../../src/lib/time";
 import { ensureRecentPortalSync } from "../../../../src/modules/integrations/portal-backfill.service";
 
-export const metadata = { title: "Overview | Avviare CRM" };
+export const metadata = { title: "Overview" };
 
 function activityIconAndColor(type: string): { icon: string; bg: string; color: string } {
   const t = (type || "").toUpperCase();

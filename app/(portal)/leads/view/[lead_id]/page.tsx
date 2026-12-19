@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PostButton } from "@/components/client-form";
@@ -19,7 +20,27 @@ import { requiredId } from "@/server/request";
 import { formatDay, formatStamp, presentedString, routeLabel, truncateChars } from "../../format";
 import { deleteLeadActivity } from "../../mutations";
 
-export const metadata = { title: "Lead Details" };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ lead_id: string }>;
+}): Promise<Metadata> {
+  const { lead_id } = await params;
+  const id = Number(lead_id);
+  if (!Number.isInteger(id) || id <= 0) return { title: "Lead Details" };
+  try {
+    await requireAdmin();
+    const lead = await prisma.lead.findUnique({
+      where: { id },
+      select: { first_name: true, last_name: true },
+    });
+    const name = `${lead?.first_name ?? ""} ${lead?.last_name ?? ""}`.trim();
+    if (name) return { title: name };
+  } catch {
+    /* ignore auth/lookup errors in metadata */
+  }
+  return { title: "Lead Details" };
+}
 
 function businessBadge(status: string) {
   const color = status === "ACTIVE" ? "success" : status === "COMPLETED" ? "primary" : status === "CANCELLED" ? "danger" : "secondary";

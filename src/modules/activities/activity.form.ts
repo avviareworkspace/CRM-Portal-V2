@@ -10,7 +10,7 @@ import {
 import { Form, type FormInput } from "../../forms/form";
 import { RadioSelect, Textarea, TextInput, type Choice } from "../../forms/widgets";
 import type { LeadActivity } from "../../generated/prisma/client";
-import { activityTypeChoices, nextActionChoices } from "../reference/reference.service";
+import { activityTypeChoices, leadStatusChoices, nextActionChoices } from "../reference/reference.service";
 import { OUTCOME_VISIT_SCHEDULED, VISIT_NEXT_ACTION_CODE } from "./activity.service";
 
 export const OTHER_OUTCOME = "__OTHER__";
@@ -43,6 +43,7 @@ export interface LeadActivityCleaned {
   is_completed: boolean;
   outcome_preset: string;
   outcome_other: string;
+  lead_status: string;
   has_next_action: string;
   next_action_title: string;
   followup_date: Date | null;
@@ -53,8 +54,10 @@ export interface LeadActivityCleaned {
 export class LeadActivityForm extends Form<LeadActivityCleaned> {
   private activityTypes: Choice[] = [];
 
-  static async create(input: FormInput & { instance?: LeadActivity | null; attend?: boolean } = {}) {
-    const form = new LeadActivityForm(input, input.instance ?? null, Boolean(input.attend));
+  static async create(
+    input: FormInput & { instance?: LeadActivity | null; attend?: boolean; leadStatus?: string | null } = {},
+  ) {
+    const form = new LeadActivityForm(input, input.instance ?? null, Boolean(input.attend), (input.leadStatus ?? "").trim());
     await form.build();
     return form;
   }
@@ -63,13 +66,18 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
     input: FormInput,
     readonly instance: LeadActivity | null,
     readonly attend: boolean = false,
+    readonly currentLeadStatus: string = "",
   ) {
     super(input);
   }
 
   private async build() {
-    this.activityTypes = await activityTypeChoices();
-    const nextActions = await nextActionChoices();
+    const [activityTypes, nextActions, leadStatuses] = await Promise.all([
+      activityTypeChoices(),
+      nextActionChoices(),
+      typeof leadStatusChoices === "function" ? leadStatusChoices() : Promise.resolve([] as Choice[]),
+    ]);
+    this.activityTypes = activityTypes;
 
     this.setFields(
       bootstrapFields({
@@ -109,6 +117,13 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
           maxLength: 200,
           label: "Custom outcome",
           widget: new TextInput({ class: "form-control", placeholder: "Type the outcome…" }),
+        }),
+        lead_status: new ChoiceField({
+          choices: [["", "— Keep current status —"], ...leadStatuses],
+          required: false,
+          initial: this.currentLeadStatus,
+          label: "Update lead status (optional)",
+          helpText: "Optional — change only if you want to update the lead’s status.",
         }),
         has_next_action: new ChoiceField({
           choices: [
@@ -226,6 +241,13 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
 
   hasNextAction(): boolean {
     return this.cleaned_data.has_next_action === "yes";
+  }
+
+  /** Returns the new lead status only when the user explicitly chose a different status. */
+  changedLeadStatus(currentStatus: string): string | null {
+    const next = (this.cleaned_data.lead_status ?? "").trim();
+    if (!next || next === currentStatus) return null;
+    return next;
   }
 
   /** Column values for create/update. Columns the template didn't submit keep their stored value. */

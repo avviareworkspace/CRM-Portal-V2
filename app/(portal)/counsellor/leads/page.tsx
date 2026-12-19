@@ -243,7 +243,7 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                         <td>{recent ? recent.subject.slice(0, 70) : "—"}</td>
                         <td className="text-nowrap">
                           <div className="table-actions-group">
-                            <a className="btn-table-action btn-outline-primary" href={reverse("lead_detail", lead.id)}>
+                            <a className="btn-table-action btn-outline-primary" href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer">
                               <i className="fas fa-eye" /> View
                             </a>
                             <a

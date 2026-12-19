@@ -20,6 +20,7 @@ export async function saveAdminActivity(
     touchContact: activity.is_completed,
     isCompleted: activity.is_completed,
     followupDate,
+    explicitStatus: form.changedLeadStatus(lead.status),
   });
   if (followupDate) {
     await createPendingFollowup(

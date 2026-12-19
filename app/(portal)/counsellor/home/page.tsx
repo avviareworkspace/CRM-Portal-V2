@@ -8,7 +8,7 @@ import { shown } from "../../_lib/access";
 import { counsellorContext } from "../_lib/owned";
 import { CrmCalendar } from "../_components/crm-calendar";
 
-export const metadata = { title: "My Dashboard | Avviare CRM" };
+export const metadata = { title: "My Dashboard" };
 
 function activityIconAndColor(type: string): { icon: string; bg: string; color: string } {
   const t = (type || "").toUpperCase();
@@ -454,9 +454,9 @@ export default async function CounsellorHomePage() {
                         <tr key={activity.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
                           <td>{activity.scheduled_date ? formatDjango(activity.scheduled_date, "H:i") : "—"}</td>
                           <td>
-                            <Link href={reverse("lead_detail", activity.lead.id)}>
+                            <a href={reverse("lead_detail", activity.lead.id)} target="_blank" rel="noopener noreferrer">
                               {activity.lead.first_name} {activity.lead.last_name}
-                            </Link>
+                            </a>
                           </td>
                           <td>{activity.subject}</td>
                         </tr>
@@ -501,9 +501,9 @@ export default async function CounsellorHomePage() {
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div className="d-flex align-items-center justify-content-between flex-wrap" style={{ gap: "0.5rem" }}>
-                            <Link href={reverse("lead_detail", activity.lead.id)} className="crm-activity-lead">
+                            <a href={reverse("lead_detail", activity.lead.id)} target="_blank" rel="noopener noreferrer" className="crm-activity-lead">
                               {leadName}
-                            </Link>
+                            </a>
                             <span style={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 500 }}>{formattedDate}</span>
                           </div>
                           <div className="crm-activity-subject">
@@ -576,9 +576,9 @@ export default async function CounsellorHomePage() {
                         <i className="fas fa-user" />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <Link href={reverse("lead_detail", lead.id)} className="crm-activity-lead">
+                        <a href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer" className="crm-activity-lead">
                           {lead.first_name} {lead.last_name}
-                        </Link>
+                        </a>
                         <div className="crm-activity-meta">
                           {lead.next_follow_up ? formatDjango(lead.next_follow_up, "H:i") : "—"}
                         </div>

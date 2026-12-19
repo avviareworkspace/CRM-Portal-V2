@@ -15,7 +15,7 @@ import { ClientForm } from "@/components/client-form";
 import { accessActor, fail } from "../../../../_lib/access";
 import { ownedLead } from "../../../_lib/owned";
 
-export const metadata = { title: "Edit Lead | Avviare CRM" };
+export const metadata = { title: "Edit Lead" };
 
 async function save(leadId: number, _state: FormState, fd: FormData): Promise<FormState> {
   "use server";

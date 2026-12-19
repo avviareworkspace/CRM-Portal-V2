@@ -108,10 +108,23 @@ export async function createPendingFollowup(
 export async function applyActivityToLead(
   lead: { id: number; status: string },
   outcome: string,
-  options: { touchContact: boolean; followupDate: Date | null; isCompleted?: boolean; clearFollowupWhenNone?: boolean },
+  options: {
+    touchContact: boolean;
+    followupDate: Date | null;
+    isCompleted?: boolean;
+    clearFollowupWhenNone?: boolean;
+    explicitStatus?: string | null;
+  },
 ) {
-  if (options.isCompleted === false) return;
-  const data: Prisma.LeadUncheckedUpdateInput = { status: statusAfterOutcome(lead.status, outcome) };
+  const explicit = (options.explicitStatus ?? "").trim();
+  const hasExplicitChange = Boolean(explicit && explicit !== lead.status);
+  if (options.isCompleted === false) {
+    if (hasExplicitChange) await updateLead(lead.id, { status: explicit });
+    return;
+  }
+  const data: Prisma.LeadUncheckedUpdateInput = {
+    status: hasExplicitChange ? explicit : statusAfterOutcome(lead.status, outcome),
+  };
   if (options.touchContact) data.last_contact_date = new Date();
   if (options.followupDate) data.next_follow_up = options.followupDate;
   else if (options.clearFollowupWhenNone) data.next_follow_up = null;

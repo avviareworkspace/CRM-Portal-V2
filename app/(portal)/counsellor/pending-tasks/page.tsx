@@ -119,7 +119,7 @@ export default async function PendingTasksPage() {
                     {incompleteRows.map((activity) => (
                       <tr key={activity.id}>
                         <td>{activity.scheduled_date ? formatDjango(activity.scheduled_date, "M d, Y H:i") : "Not scheduled"}</td>
-                        <td><Link href={reverse("lead_detail", activity.lead.id)}>{activity.lead.first_name} {activity.lead.last_name}</Link></td>
+                        <td><a href={reverse("lead_detail", activity.lead.id)} target="_blank" rel="noopener noreferrer">{activity.lead.first_name} {activity.lead.last_name}</a></td>
                         <td>{shown(activity, "get_activity_type_display")}</td>
                         <td>{activity.subject}</td>
                         <td>{activity.next_action ? (naMap[activity.next_action] ?? activity.next_action) : "—"}</td>
@@ -143,7 +143,7 @@ export default async function PendingTasksPage() {
                     {pendingNext.map((activity) => (
                       <tr key={activity.id}>
                         <td>{activity.completed_date ? formatDjango(activity.completed_date, "M d, Y H:i") : "—"}</td>
-                        <td><Link href={reverse("lead_detail", activity.lead.id)}>{activity.lead.first_name} {activity.lead.last_name}</Link></td>
+                        <td><a href={reverse("lead_detail", activity.lead.id)} target="_blank" rel="noopener noreferrer">{activity.lead.first_name} {activity.lead.last_name}</a></td>
                         <td>{activity.subject}</td>
                         <td>{naMap[activity.next_action] ?? activity.next_action}</td>
                         <td className="text-nowrap text-right">
@@ -165,10 +165,10 @@ export default async function PendingTasksPage() {
                     {visits.map((lead) => (
                       <tr key={lead.id}>
                         <td>{lead.next_follow_up ? formatDjango(lead.next_follow_up, "M d, Y H:i") : "—"}</td>
-                        <td><Link href={reverse("lead_detail", lead.id)}>{lead.first_name} {lead.last_name}</Link></td>
+                        <td><a href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer">{lead.first_name} {lead.last_name}</a></td>
                         <td><StatusBadge code={lead.status} /></td>
                         <td className="text-nowrap text-right">
-                          <Link className="btn btn-xs btn-outline-primary" href={reverse("lead_detail", lead.id)}>Open lead</Link>
+                          <a className="btn btn-xs btn-outline-primary" href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer">Open lead</a>
                         </td>
                       </tr>
                     ))}

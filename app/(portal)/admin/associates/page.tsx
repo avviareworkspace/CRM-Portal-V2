@@ -7,7 +7,7 @@ import { ensureRecentPortalSync, isPortalBackfillConfigured, syncFromPortalDatab
 import { requireAdmin } from "@/server/actor";
 import { flash } from "@/server/flash";
 
-export const metadata = { title: "Admission Associates | Avviare CRM" };
+export const metadata = { title: "Admission Associates" };
 
 async function runPortalSync() {
   "use server";

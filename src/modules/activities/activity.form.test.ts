@@ -14,6 +14,11 @@ vi.mock("../reference/reference.service", () => ({
     ["SCHEDULE_VISIT", "Schedule visit"],
     ["FOLLOW_UP", "Follow-up"],
   ],
+  leadStatusChoices: async () => [
+    ["NEW", "New"],
+    ["CONTACTED", "Contacted"],
+    ["QUALIFIED", "Qualified"],
+  ],
 }));
 
 describe("LeadActivityForm next action", () => {
@@ -36,6 +41,8 @@ describe("LeadActivityForm next action", () => {
     expect(markup).not.toMatch(/name="has_next_action"[^>]*custom-control-input/);
     expect(markup).toContain('id="outcome-other-wrap"');
     expect(markup).toContain('id="scheduleVisitActivityModal"');
+    expect(markup).not.toContain('name="subject"');
+    expect(markup).not.toContain('name="duration"');
     // nextActionChoices already has empty option — do not add a second blank.
     const nextSelect = markup.match(/id="id_next_action">([\s\S]*?)<\/select>/)?.[1] ?? "";
     expect(nextSelect.match(/option value=""/g)?.length).toBe(1);
@@ -196,5 +203,51 @@ describe("LeadActivityForm next action", () => {
     });
     expect(await submitted.isValid()).toBe(true);
     expect(submitted.activityData().is_completed).toBe(true);
+  });
+
+  it("includes optional lead_status field and only reports a change when modified", async () => {
+    const unchanged = await LeadActivityForm.create({
+      leadStatus: "NEW",
+      data: {
+        ...base,
+        outcome_preset: "Interested",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+        lead_status: "NEW",
+      },
+    });
+    expect(await unchanged.isValid()).toBe(true);
+    expect(unchanged.changedLeadStatus("NEW")).toBeNull();
+
+    const cleared = await LeadActivityForm.create({
+      leadStatus: "NEW",
+      data: {
+        ...base,
+        outcome_preset: "Interested",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+        lead_status: "",
+      },
+    });
+    expect(await cleared.isValid()).toBe(true);
+    expect(cleared.changedLeadStatus("NEW")).toBeNull();
+
+    const changed = await LeadActivityForm.create({
+      leadStatus: "NEW",
+      data: {
+        ...base,
+        outcome_preset: "Interested",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+        lead_status: "QUALIFIED",
+      },
+    });
+    expect(await changed.isValid()).toBe(true);
+    expect(changed.changedLeadStatus("NEW")).toBe("QUALIFIED");
+    const markup = activityFormMarkup(changed);
+    expect(markup).toContain('name="lead_status"');
   });
 });

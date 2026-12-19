@@ -149,7 +149,7 @@ export function QueueContactButtons({ phone, leadHref }: { phone: string; leadHr
           WhatsApp
         </a>
       ) : null}
-      <a className="btn btn-sm btn-outline-primary" href={leadHref}>
+      <a className="btn btn-sm btn-outline-primary" href={leadHref} target="_blank" rel="noopener noreferrer">
         Open
       </a>
     </div>

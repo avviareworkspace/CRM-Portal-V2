@@ -187,7 +187,7 @@ export function CrmCalendar({
                   </a>
                 ) : null}
                 {variant === "month" && leadId ? (
-                  <a className="btn btn-primary" href={reverse("lead_detail", leadId)}>
+                  <a className="btn btn-primary" href={reverse("lead_detail", leadId)} target="_blank" rel="noopener noreferrer">
                     View Lead
                   </a>
                 ) : null}

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -19,7 +20,7 @@ import { CollapsibleCard } from "@/components/collapsible-card";
 import { LatestWithViewAll } from "@/components/latest-with-view-all";
 import { fail, accessActor, shown } from "../../../_lib/access";
 import { AlternatePhoneForm } from "../../_lib/alternate-phone-form";
-import { ownedLead } from "../../_lib/owned";
+import { counsellorContext, ownedLead } from "../../_lib/owned";
 import {
   deleteLeadActivity,
   markActivityComplete,
@@ -37,7 +38,27 @@ function whatsappHref(phone: string | null | undefined) {
 }
 import { RevealPhoneButton } from "../../_components/reveal-phone";
 
-export const metadata = { title: "Lead | Avviare CRM" };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ lead_id: string }>;
+}): Promise<Metadata> {
+  const { lead_id } = await params;
+  const id = Number(lead_id);
+  if (!Number.isInteger(id) || id <= 0) return { title: "Lead" };
+  try {
+    const { counsellor } = await counsellorContext();
+    const lead = await prisma.lead.findFirst({
+      where: { id, assigned_counsellor_id: counsellor.id },
+      select: { first_name: true, last_name: true },
+    });
+    const name = `${lead?.first_name ?? ""} ${lead?.last_name ?? ""}`.trim();
+    if (name) return { title: name };
+  } catch {
+    /* ignore auth/lookup errors in metadata */
+  }
+  return { title: "Lead" };
+}
 
 function masked(phone: string) {
   return `****${phone.slice(-3)}`;

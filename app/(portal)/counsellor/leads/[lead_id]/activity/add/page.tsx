@@ -29,7 +29,7 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
   "use server";
   const { counsellor, lead } = await ownedLead(leadId);
   const input = await formInput(fd);
-  const form = await LeadActivityForm.create(input);
+  const form = await LeadActivityForm.create({ ...input, leadStatus: lead.status });
   if (await isActivityFrozen(counsellor.id)) {
     await flash("error", counsellorActivityFrozenMessage());
     return { markup: activityFormMarkup(form) };
@@ -49,6 +49,7 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
       touchContact: activity.is_completed,
       isCompleted: activity.is_completed,
       followupDate: form.hasNextAction() ? form.cleaned_data.followup_date : null,
+      explicitStatus: form.changedLeadStatus(lead.status),
     });
     if (form.hasNextAction() && form.cleaned_data.followup_date) {
       if (await isActivityFrozen(counsellor.id)) {
@@ -86,7 +87,7 @@ export default async function AddActivityPage({
   const query = await readSearch(searchParams);
   const { counsellor, lead: raw } = await ownedLead(requiredId(lead_id));
   const lead = presentLead(raw);
-  const blank = await LeadActivityForm.create();
+  const blank = await LeadActivityForm.create({ leadStatus: lead.status });
   const previous = await prisma.leadActivity.findFirst({
     where: { lead_id: lead.id, counsellor_id: counsellor.id },
     orderBy: [{ completed_date: "desc" }, { id: "desc" }],

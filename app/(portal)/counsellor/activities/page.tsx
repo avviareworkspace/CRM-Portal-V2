@@ -278,7 +278,7 @@ export default async function MyActivitiesPage({ searchParams }: { searchParams:
                           <td>{activity.next_action ? (nextChoices.find(([code]) => code === activity.next_action)?.[1] ?? activity.next_action) : "—"}</td>
                           <td>{activity.duration} min</td>
                           <td className="text-nowrap">
-                            <Link className="btn btn-sm btn-info mr-1" href={reverse("lead_detail", activity.lead.id)}>View</Link>
+                            <a className="btn btn-sm btn-info mr-1" href={reverse("lead_detail", activity.lead.id)} target="_blank" rel="noopener noreferrer">View</a>
                             {!activity.is_completed ? (
                               <Link className="btn btn-sm btn-success mr-1" href={`${reverse("edit_lead_activity", activity.lead.id, activity.id)}?attend=1`}>Attend</Link>
                             ) : (

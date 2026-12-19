@@ -99,7 +99,7 @@ export default async function DailyTargetPage() {
                       <td>{lead.first_name} {lead.last_name}</td>
                       <td>{lead.next_follow_up ? formatDjango(lead.next_follow_up, "M d, h:i A") : "—"}</td>
                       <td><StatusBadge code={lead.status} /></td>
-                      <td><Link className="btn btn-xs btn-info" href={reverse("lead_detail", lead.id)}>View</Link></td>
+                      <td><a className="btn btn-xs btn-info" href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer">View</a></td>
                     </tr>
                   ))}
                 </tbody>
@@ -117,7 +117,7 @@ export default async function DailyTargetPage() {
                       <td>{shown(activity, "get_activity_type_display")}</td>
                       <td>{activity.scheduled_date ? formatDjango(activity.scheduled_date, "M d, Y") : "—"}</td>
                       <td>{activity.subject}</td>
-                      <td><Link className="btn btn-xs btn-info" href={reverse("lead_detail", activity.lead.id)}>View</Link></td>
+                      <td><a className="btn btn-xs btn-info" href={reverse("lead_detail", activity.lead.id)} target="_blank" rel="noopener noreferrer">View</a></td>
                     </tr>
                   ))}
                 </tbody>
@@ -134,7 +134,7 @@ export default async function DailyTargetPage() {
                       <td>{lead.first_name} {lead.last_name}</td>
                       <td>{lead.source?.name || "—"}</td>
                       <td>{formatDjango(lead.created_at, "M d")}</td>
-                      <td><Link className="btn btn-xs btn-info" href={reverse("lead_detail", lead.id)}>View</Link></td>
+                      <td><a className="btn btn-xs btn-info" href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer">View</a></td>
                     </tr>
                   ))}
                 </tbody>
@@ -150,7 +150,7 @@ export default async function DailyTargetPage() {
                     <tr key={lead.id}>
                       <td>{lead.first_name} {lead.last_name}</td>
                       <td>{lead.source?.name || "—"}</td>
-                      <td><Link className="btn btn-xs btn-info" href={reverse("lead_detail", lead.id)}>View</Link></td>
+                      <td><a className="btn btn-xs btn-info" href={reverse("lead_detail", lead.id)} target="_blank" rel="noopener noreferrer">View</a></td>
                     </tr>
                   ))}
                 </tbody>

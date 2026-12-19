@@ -42,7 +42,7 @@ export default async function EditLeadActivityPage({
     if (!current) notFound();
     const existing = await prisma.leadActivity.findFirst({ where: { id: activityId, lead_id: leadId } });
     if (!existing) notFound();
-    const form = await LeadActivityForm.create({ ...(await formInput(fd)), instance: existing });
+    const form = await LeadActivityForm.create({ ...(await formInput(fd)), instance: existing, leadStatus: current.status });
     if (!(await form.isValid())) {
       await flash("error", "Please correct the errors below.");
       return { markup: activityFormMarkup(form) };
@@ -58,7 +58,7 @@ export default async function EditLeadActivityPage({
     }
   }
 
-  const form = await LeadActivityForm.create({ instance: activity });
+  const form = await LeadActivityForm.create({ instance: activity, leadStatus: lead.status });
   const loggerName = presentedString(activity, "admin_logger_name");
   return (
     <div className="crm-lead-page">

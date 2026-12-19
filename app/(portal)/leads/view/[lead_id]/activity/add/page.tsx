@@ -52,7 +52,7 @@ export default async function AddLeadActivityPage({ params }: { params: Promise<
       await flash("error", "This lead has no assigned counsellor. Assign a counsellor before adding activities.");
       redirect(reverse("admin_view_lead", leadId));
     }
-    const form = await LeadActivityForm.create(await formInput(fd));
+    const form = await LeadActivityForm.create({ ...(await formInput(fd)), leadStatus: current.status });
     if (!(await form.isValid())) {
       await flash("error", "Please correct the errors below.");
       return { markup: activityFormMarkup(form) };
@@ -71,7 +71,7 @@ export default async function AddLeadActivityPage({ params }: { params: Promise<
     }
   }
 
-  const form = await LeadActivityForm.create();
+  const form = await LeadActivityForm.create({ leadStatus: lead.status });
   const previous = await prisma.leadActivity.findFirst({
     where: { lead_id: leadId, counsellor_id: counsellor.id },
     orderBy: [{ completed_date: "desc" }, { id: "desc" }],
