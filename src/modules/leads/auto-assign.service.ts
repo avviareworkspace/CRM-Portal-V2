@@ -4,6 +4,9 @@ import { assignLeads, ASSIGNMENT_METHODS } from "./assignment.service";
 
 export type AutoAssignMethod = "specific" | (typeof ASSIGNMENT_METHODS)[number];
 export type AutoAssignFallbackMethod = "none" | (typeof ASSIGNMENT_METHODS)[number];
+export type AutoAssignLevel = "" | "UNDERGRADUATE" | "POSTGRADUATE";
+
+export const AUTO_ASSIGN_COURSES = ["BBA", "BCA", "MCA", "BCOM", "BJMC", "PGDM"] as const;
 
 export interface AutoAssignRule {
   id: string;
@@ -12,6 +15,7 @@ export interface AutoAssignRule {
   sourceId: number | null;
   appliedVia: "" | "DIRECT" | "ASSOCIATE";
   associateId: number | null;
+  level: AutoAssignLevel;
   course: string;
   priority: string;
   method: AutoAssignMethod;
@@ -91,6 +95,9 @@ export function normalizeAutoAssignConfig(raw: unknown): AutoAssignConfig {
     const sourceNum = rec.sourceId != null && rec.sourceId !== "" ? Number(rec.sourceId) : null;
     const assocNum = rec.associateId != null && rec.associateId !== "" ? Number(rec.associateId) : null;
     const applied = rec.appliedVia === "DIRECT" || rec.appliedVia === "ASSOCIATE" ? rec.appliedVia : "";
+    const levelRaw = String(rec.level ?? "").trim().toUpperCase();
+    const level: AutoAssignLevel =
+      levelRaw === "UNDERGRADUATE" || levelRaw === "POSTGRADUATE" ? levelRaw : "";
     rules.push({
       id: String(rec.id || `rule-${i + 1}`),
       name: String(rec.name ?? "").trim().slice(0, 120),
@@ -98,6 +105,7 @@ export function normalizeAutoAssignConfig(raw: unknown): AutoAssignConfig {
       sourceId: sourceNum && Number.isInteger(sourceNum) && sourceNum > 0 ? sourceNum : null,
       appliedVia: applied,
       associateId: assocNum && Number.isInteger(assocNum) && assocNum > 0 ? assocNum : null,
+      level,
       course: String(rec.course ?? "").trim().slice(0, 120),
       priority: String(rec.priority ?? "").trim().toUpperCase(),
       method: sanitizeMethod(rec.method),
@@ -148,7 +156,28 @@ export interface LeadMatchInput {
   applied_via: string;
   admission_associate_id: number | null;
   course_interested: string;
+  graduation_status?: string;
   priority: string;
+}
+
+function normalizeToken(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+const PG_COURSE_TOKENS = ["pgdm", "mca", "mba", "mcom", "msc", "mtech", "postgraduate", "master"];
+const UG_COURSE_TOKENS = ["bba", "bca", "bcom", "bjmc", "btech", "bsc", "bachelor", "undergraduate"];
+
+export function inferLeadLevel(courseInterested: string, graduationStatus?: string): "UNDERGRADUATE" | "POSTGRADUATE" {
+  const token = normalizeToken(courseInterested || "");
+  if (token) {
+    if (PG_COURSE_TOKENS.some((kw) => token.includes(kw)) || /^pg\b/i.test(courseInterested.trim())) {
+      return "POSTGRADUATE";
+    }
+    if (UG_COURSE_TOKENS.some((kw) => token.includes(kw)) || /^ug\b/i.test(courseInterested.trim()) || /^ba\b/i.test(courseInterested.trim())) {
+      return "UNDERGRADUATE";
+    }
+  }
+  return String(graduationStatus ?? "").toUpperCase() === "YES" ? "POSTGRADUATE" : "UNDERGRADUATE";
 }
 
 export function ruleMatchesLead(rule: AutoAssignRule, lead: LeadMatchInput): boolean {
@@ -156,10 +185,11 @@ export function ruleMatchesLead(rule: AutoAssignRule, lead: LeadMatchInput): boo
   if (rule.sourceId !== null && lead.source_id !== rule.sourceId) return false;
   if (rule.appliedVia && lead.applied_via !== rule.appliedVia) return false;
   if (rule.associateId !== null && lead.admission_associate_id !== rule.associateId) return false;
+  if (rule.level && inferLeadLevel(lead.course_interested, lead.graduation_status) !== rule.level) return false;
   if (rule.priority && lead.priority.toUpperCase() !== rule.priority) return false;
   if (rule.course) {
-    const needle = rule.course.toLowerCase();
-    const hay = (lead.course_interested || "").toLowerCase();
+    const needle = normalizeToken(rule.course);
+    const hay = normalizeToken(lead.course_interested || "");
     if (!hay.includes(needle)) return false;
   }
   return true;
@@ -203,6 +233,7 @@ export async function tryAutoAssignNewLead(leadId: number): Promise<boolean> {
         applied_via: true,
         admission_associate_id: true,
         course_interested: true,
+        graduation_status: true,
         priority: true,
         assigned_counsellor_id: true,
       },
@@ -251,6 +282,7 @@ export async function runAutoAssignRulesOnUnassigned(batchLimit = 200): Promise<
       applied_via: true,
       admission_associate_id: true,
       course_interested: true,
+      graduation_status: true,
       priority: true,
     },
   });

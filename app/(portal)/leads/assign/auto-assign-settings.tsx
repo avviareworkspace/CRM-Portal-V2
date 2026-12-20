@@ -1,7 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import type { AutoAssignConfig, AutoAssignFallbackMethod, AutoAssignMethod, AutoAssignRule } from "@/modules/leads/auto-assign.service";
+import type {
+  AutoAssignConfig,
+  AutoAssignFallbackMethod,
+  AutoAssignLevel,
+  AutoAssignMethod,
+  AutoAssignRule,
+} from "@/modules/leads/auto-assign.service";
+
+const UG_COURSES = ["BBA", "BCA", "BJMC", "BCOM"] as const;
+const PG_COURSES = ["MCA", "PGDM"] as const;
+const ALL_COURSES = [...UG_COURSES, ...PG_COURSES] as const;
+
+function coursesForLevel(level: AutoAssignLevel): readonly string[] {
+  if (level === "UNDERGRADUATE") return UG_COURSES;
+  if (level === "POSTGRADUATE") return PG_COURSES;
+  return ALL_COURSES;
+}
 import { runAutoAssignRules, saveAutoAssignSettings } from "../mutations";
 
 interface OptionItem {
@@ -33,6 +49,7 @@ function emptyRule(index: number): AutoAssignRule {
     sourceId: null,
     appliedVia: "",
     associateId: null,
+    level: "",
     course: "",
     priority: "",
     method: "specific",
@@ -208,7 +225,7 @@ export function AutoAssignSettingsCard({
                   </div>
 
                   <div className="form-row">
-                    <div className="col-md-3 mb-2">
+                    <div className="col-md-2 mb-2">
                       <label className="small font-weight-bold text-muted mb-1">Lead Source</label>
                       <select
                         className="form-control form-control-sm"
@@ -241,7 +258,7 @@ export function AutoAssignSettingsCard({
                       </select>
                     </div>
 
-                    <div className="col-md-3 mb-2">
+                    <div className="col-md-2 mb-2">
                       <label className="small font-weight-bold text-muted mb-1">Admission Associate</label>
                       <select
                         className="form-control form-control-sm"
@@ -260,14 +277,40 @@ export function AutoAssignSettingsCard({
                     </div>
 
                     <div className="col-md-2 mb-2">
-                      <label className="small font-weight-bold text-muted mb-1">Course Contains</label>
-                      <input
-                        type="text"
+                      <label className="small font-weight-bold text-muted mb-1">Level</label>
+                      <select
                         className="form-control form-control-sm"
-                        placeholder="e.g. PGDM, BBA"
+                        value={rule.level}
+                        onChange={(e) => {
+                          const nextLevel = e.target.value as AutoAssignLevel;
+                          const allowed = coursesForLevel(nextLevel);
+                          const keepCourse = !rule.course || allowed.includes(rule.course);
+                          updateRule(index, { level: nextLevel, ...(keepCourse ? {} : { course: "" }) });
+                        }}
+                      >
+                        <option value="">Any Level</option>
+                        <option value="UNDERGRADUATE">Undergraduate</option>
+                        <option value="POSTGRADUATE">Postgraduate</option>
+                      </select>
+                    </div>
+
+                    <div className="col-md-2 mb-2">
+                      <label className="small font-weight-bold text-muted mb-1">Course</label>
+                      <select
+                        className="form-control form-control-sm"
                         value={rule.course}
                         onChange={(e) => updateRule(index, { course: e.target.value })}
-                      />
+                      >
+                        <option value="">Any Course</option>
+                        {coursesForLevel(rule.level).map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                        {rule.course && !coursesForLevel(rule.level).includes(rule.course) ? (
+                          <option value={rule.course}>{rule.course}</option>
+                        ) : null}
+                      </select>
                     </div>
 
                     <div className="col-md-2 mb-2">

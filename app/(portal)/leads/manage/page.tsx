@@ -29,7 +29,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
   const where = await manageLeadsWhere(search);
   const canDelete = adminCan(user.admin_profile, "delete");
 
-  const [leads, totalInSystem, unassignedCount, counsellors, sources, associates, statusChoices, allStatuses] = await Promise.all([
+  const [leads, totalInSystem, unassignedCount, statusRows, counsellors, sources, associates, statusChoices, allStatuses] = await Promise.all([
     paginate(
       search.page,
       50,
@@ -38,6 +38,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
     ),
     prisma.lead.count(),
     prisma.lead.count({ where: { assigned_counsellor_id: null } }),
+    prisma.lead.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.counsellor.findMany({ where: { is_active: true }, include: { admin: true }, orderBy: { admin: { first_name: "asc" } } }),
     prisma.leadSource.findMany({ where: { is_active: true }, orderBy: { name: "asc" } }),
     prisma.admissionAssociate.findMany({ orderBy: { name: "asc" } }),
@@ -66,6 +67,24 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
   for (const [k, v] of Object.entries(filters)) if (v) returnQs.set(k, v);
   if (search.page) returnQs.set("page", search.page);
   const currentManageUrl = `${reverse("manage_leads")}${returnQs.toString() ? `?${returnQs.toString()}` : ""}`;
+
+  const statusCounts = Object.fromEntries(statusRows.map((r) => [r.status, r._count._all]));
+  const stageHref = (statusCode: string) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters)) {
+      if (v && k !== "status") qs.set(k, v);
+    }
+    if (filters.status !== statusCode) qs.set("status", statusCode);
+    const str = qs.toString();
+    return `${reverse("manage_leads")}${str ? `?${str}` : ""}`;
+  };
+  const pipelineStages = [
+    { id: "NEW", name: "New Inquiries", count: statusCounts.NEW ?? 0, badge: "Fresh", cls: "crm-stage-new" },
+    { id: "CONTACTED", name: "Contacted", count: statusCounts.CONTACTED ?? 0, badge: "Outreach", cls: "crm-stage-contacted" },
+    { id: "QUALIFIED", name: "Qualified", count: statusCounts.QUALIFIED ?? 0, badge: "In Review", cls: "crm-stage-qualified" },
+    { id: "CLOSED_WON", name: "Admitted", count: statusCounts.CLOSED_WON ?? 0, badge: "Enrolled", cls: "crm-stage-won" },
+    { id: "CLOSED_LOST", name: "Closed Lost", count: statusCounts.CLOSED_LOST ?? 0, badge: "Archived", cls: "crm-stage-lost" },
+  ];
 
   return (
     <>
@@ -120,6 +139,52 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
               </div>
             </div>
           </div>
+
+          {/* Admissions Conversion Pipeline */}
+          <section className="crm-pipeline-card" aria-label="Admissions Conversion Pipeline">
+            <div className="crm-pipeline-header">
+              <div className="crm-pipeline-title-group">
+                <h2>Admissions Conversion Pipeline</h2>
+                <p>Click any stage to filter leads from initial enquiry to final admission</p>
+              </div>
+              {filters.status ? (
+                <a
+                  href={stageHref(filters.status)}
+                  className="btn btn-sm btn-outline-secondary"
+                  style={{ borderRadius: "8px", fontWeight: 600 }}
+                >
+                  Show All Stages
+                </a>
+              ) : null}
+            </div>
+            <div className="crm-pipeline-steps">
+              {pipelineStages.map((st) => {
+                const pct = totalInSystem > 0 ? ((st.count / totalInSystem) * 100).toFixed(0) : "0";
+                const active = filters.status === st.id;
+                return (
+                  <a
+                    href={stageHref(st.id)}
+                    key={st.id}
+                    className={`crm-pipeline-step ${st.cls}`}
+                    style={active ? { outline: "2px solid #0B7200", outlineOffset: "2px" } : undefined}
+                  >
+                    <div className="crm-pipeline-step-top">
+                      <span className="crm-pipeline-badge">{st.badge}</span>
+                      <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#64748b" }}>{pct}%</span>
+                    </div>
+                    <div className="crm-pipeline-step-count">{st.count}</div>
+                    <div className="crm-pipeline-step-name">{st.name}</div>
+                    <div className="crm-pipeline-bar-bg">
+                      <div
+                        className="crm-pipeline-bar-fill"
+                        style={{ width: `${Math.max(Number(pct), st.count > 0 ? 8 : 0)}%` }}
+                      />
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </section>
 
           <Card
             title="Leads Directory"

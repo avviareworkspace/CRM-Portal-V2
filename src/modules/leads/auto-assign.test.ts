@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchAutoAssignAction, normalizeAutoAssignConfig, ruleMatchesLead } from "./auto-assign.service";
+import { inferLeadLevel, matchAutoAssignAction, normalizeAutoAssignConfig, ruleMatchesLead } from "./auto-assign.service";
 
 describe("auto-assign rules", () => {
   const lead = {
@@ -82,5 +82,53 @@ describe("auto-assign rules", () => {
     });
 
     expect(matchAutoAssignAction(cfg, lead, [5, 7])).toBeNull();
+  });
+
+  it("matches undergraduate/postgraduate levels and normalized courses (BBA, BCA, MCA, BCOM, BJMC, PGDM)", () => {
+    expect(inferLeadLevel("BBA", "NO")).toBe("UNDERGRADUATE");
+    expect(inferLeadLevel("BCA", "NO")).toBe("UNDERGRADUATE");
+    expect(inferLeadLevel("B.Com (Hons)", "NO")).toBe("UNDERGRADUATE");
+    expect(inferLeadLevel("BJMC", "NO")).toBe("UNDERGRADUATE");
+    expect(inferLeadLevel("MCA", "YES")).toBe("POSTGRADUATE");
+    expect(inferLeadLevel("PGDM", "NO")).toBe("POSTGRADUATE");
+
+    const cfg = normalizeAutoAssignConfig({
+      enabled: true,
+      defaultMethod: "none",
+      rules: [
+        {
+          id: "ug-bcom",
+          active: true,
+          level: "UNDERGRADUATE",
+          course: "BCOM",
+          method: "specific",
+          counsellorIds: [4],
+        },
+        {
+          id: "pg-any",
+          active: true,
+          level: "POSTGRADUATE",
+          course: "",
+          method: "round_robin",
+          counsellorIds: [8],
+        },
+      ],
+    });
+
+    expect(
+      matchAutoAssignAction(
+        cfg,
+        { id: 10, source_id: 1, applied_via: "DIRECT", admission_associate_id: null, course_interested: "B.Com", priority: "MEDIUM" },
+        [4, 8],
+      ),
+    ).toEqual({ method: "round_robin", counsellorIds: [4] });
+
+    expect(
+      matchAutoAssignAction(
+        cfg,
+        { id: 11, source_id: 1, applied_via: "DIRECT", admission_associate_id: null, course_interested: "MCA", priority: "MEDIUM" },
+        [4, 8],
+      ),
+    ).toEqual({ method: "round_robin", counsellorIds: [8] });
   });
 });
