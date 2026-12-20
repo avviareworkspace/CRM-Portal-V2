@@ -101,7 +101,7 @@ export default async function ManageCounsellorsPage({ searchParams }: { searchPa
             ) : (
               <>
                 <div className="table-responsive">
-                  <table className="table table-hover table-striped">
+                  <table className="table table-hover table-striped crm-leads-table">
                     <thead>
                       <tr>
                         <th>ID</th>
@@ -112,7 +112,7 @@ export default async function ManageCounsellorsPage({ searchParams }: { searchPa
                         <th>Department</th>
                         <th>Leads</th>
                         <th>Status</th>
-                        <th>Actions</th>
+                        <th style={{ width: "105px" }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -181,7 +181,7 @@ export default async function ManageCounsellorsPage({ searchParams }: { searchPa
                                     confirm="Are you sure you want to delete this counsellor?"
                                     title="Delete Counsellor"
                                   >
-                                    <i className="fas fa-trash" />
+                                    <i className="fas fa-trash" /> Delete
                                   </PostButton>
                                 ) : null}
                               </div>
