@@ -249,5 +249,37 @@ describe("LeadActivityForm next action", () => {
     expect(changed.changedLeadStatus("NEW")).toBe("QUALIFIED");
     const markup = activityFormMarkup(changed);
     expect(markup).toContain('name="lead_status"');
+    expect(markup).toContain('name="lead_status_other"');
+    expect(markup).toContain('value="__OTHER__"');
+
+    const missingOther = await LeadActivityForm.create({
+      leadStatus: "NEW",
+      data: {
+        ...base,
+        outcome_preset: "Interested",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+        lead_status: "__OTHER__",
+        lead_status_other: "",
+      },
+    });
+    expect(await missingOther.isValid()).toBe(false);
+    expect(missingOther.errors.lead_status_other?.length).toBeGreaterThan(0);
+
+    const customStatus = await LeadActivityForm.create({
+      leadStatus: "NEW",
+      data: {
+        ...base,
+        outcome_preset: "Interested",
+        has_next_action: "no",
+        next_action: "",
+        followup_date: "",
+        lead_status: "__OTHER__",
+        lead_status_other: "Scholarship Review",
+      },
+    });
+    expect(await customStatus.isValid()).toBe(true);
+    expect(customStatus.changedLeadStatus("NEW")).toBe("Scholarship Review");
   });
 });

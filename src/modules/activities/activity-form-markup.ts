@@ -7,7 +7,7 @@ function helpHtml(help: unknown): string {
   return `<small class="form-text text-muted">${escapeHtml(help)}</small>`;
 }
 
-const CONDITIONALLY_REQUIRED = new Set(["scheduled_date", "outcome_other", "next_action", "followup_date"]);
+const CONDITIONALLY_REQUIRED = new Set(["scheduled_date", "outcome_other", "lead_status_other", "next_action", "followup_date"]);
 
 function labelWithRequiredStar(bound: BoundField): string {
   const html = bound.label_tag.html();
@@ -63,6 +63,15 @@ export function activityFormMarkup(form: Form): string {
     );
   }
 
+  const leadStatusOther = byName.get("lead_status_other");
+  if (leadStatusOther) {
+    const statusVal = String(byName.get("lead_status")?.value ?? "");
+    const showStatusOther = statusVal === "__OTHER__" || leadStatusOther.errors.length > 0;
+    parts.push(
+      `<div id="lead-status-other-wrap" class="activity-lead-status-other-wrap"${showStatusOther ? "" : ' hidden style="display:none;"'}>${fieldGroup(leadStatusOther)}</div>`,
+    );
+  }
+
   const hasNext = byName.get("has_next_action");
   if (hasNext) {
     parts.push(
@@ -89,6 +98,7 @@ export function activityFormMarkup(form: Form): string {
     "scheduled_date",
     "outcome_other",
     "lead_status",
+    "lead_status_other",
     "has_next_action",
     "next_action",
     "next_action_title",

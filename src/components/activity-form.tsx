@@ -45,6 +45,16 @@ function syncActivityFormUi(root: HTMLElement) {
     const otherInput = root.querySelector<HTMLInputElement>("#id_outcome_other");
     if (otherInput) otherInput.required = showOther;
   }
+  const leadStatus = root.querySelector<HTMLSelectElement>("#id_lead_status");
+  const leadStatusOtherWrap = root.querySelector<HTMLElement>("#lead-status-other-wrap");
+  if (leadStatusOtherWrap) {
+    const showStatusOther = leadStatus?.value === OTHER_OUTCOME;
+    leadStatusOtherWrap.hidden = !showStatusOther;
+    if (showStatusOther) leadStatusOtherWrap.removeAttribute("hidden");
+    leadStatusOtherWrap.style.display = showStatusOther ? "block" : "none";
+    const statusOtherInput = root.querySelector<HTMLInputElement>("#id_lead_status_other");
+    if (statusOtherInput) statusOtherInput.required = showStatusOther;
+  }
   if (completed) {
     if (showNext) {
       completed.checked = true;

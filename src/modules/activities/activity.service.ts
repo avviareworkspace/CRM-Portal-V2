@@ -152,7 +152,14 @@ export function counsellorActivityFrozenMessage(): string {
   );
 }
 
+const AUTO_UNFREEZE_MS = 10 * 60_000;
+
 export async function isActivityFrozen(counsellorId: number): Promise<boolean> {
+  const cutoff = new Date(Date.now() - AUTO_UNFREEZE_MS);
+  await prisma.counsellorActivityFreezeLog.updateMany({
+    where: { counsellor_id: counsellorId, is_active: true, frozen_at: { lt: cutoff } },
+    data: { is_active: false, unfrozen_at: new Date() },
+  });
   const hit = await prisma.counsellorActivityFreezeLog.findFirst({
     where: { counsellor_id: counsellorId, is_active: true },
     select: { id: true },
@@ -166,7 +173,12 @@ export async function maybeFreezeForActivityBurst(counsellorId: number) {
   const { count: burstCount, windowSeconds } = config.activityBurst;
   const windowStart = new Date(Date.now() - windowSeconds * 1000);
   const recent = await prisma.leadActivity.count({
-    where: { counsellor_id: counsellorId, completed_date: { gte: windowStart }, activity_type: { not: "TRANSFER" } },
+    where: {
+      counsellor_id: counsellorId,
+      is_completed: true,
+      completed_date: { gte: windowStart },
+      activity_type: { notIn: ["TRANSFER", "STATUS_CHANGE", "PROFILE_EDIT"] },
+    },
   });
   if (recent < burstCount) return null;
 

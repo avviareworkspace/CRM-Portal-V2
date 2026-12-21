@@ -49,6 +49,13 @@
         $('#id_outcome_other').prop('required', show);
     }
 
+    function toggleLeadStatusOther() {
+        var v = $('#id_lead_status').val();
+        var show = v === '__OTHER__';
+        $('#lead-status-other-wrap').prop('hidden', !show).toggle(show);
+        $('#id_lead_status_other').prop('required', show);
+    }
+
     function selectVisitScheduledNextAction() {
         var $na = $('#id_next_action');
         if (!$na.length) {
@@ -127,6 +134,7 @@
         }
 
         $outcome().off('.leadActivity').on('change.leadActivity', onOutcomeChange);
+        $('#id_lead_status').off('.leadActivity').on('change.leadActivity', toggleLeadStatusOther);
         $('input[name="has_next_action"]')
             .off('.leadActivity')
             .on('change.leadActivity click.leadActivity', onHasNextActionChange);
@@ -150,6 +158,7 @@
         }
 
         toggleOutcomeOther();
+        toggleLeadStatusOther();
         onHasNextActionChange();
 
         if ($outcome().val() === OUTCOME_VISIT_SCHEDULED) {

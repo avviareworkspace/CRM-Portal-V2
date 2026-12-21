@@ -31,7 +31,6 @@ async function save(leadId: number, _state: FormState, fd: FormData): Promise<Fo
   const input = await formInput(fd);
   const form = await LeadActivityForm.create({ ...input, leadStatus: lead.status });
   if (await isActivityFrozen(counsellor.id)) {
-    await flash("error", counsellorActivityFrozenMessage());
     return { markup: activityFormMarkup(form) };
   }
   if (!(await form.isValid())) {

@@ -44,6 +44,7 @@ export interface LeadActivityCleaned {
   outcome_preset: string;
   outcome_other: string;
   lead_status: string;
+  lead_status_other: string;
   has_next_action: string;
   next_action_title: string;
   followup_date: Date | null;
@@ -77,8 +78,19 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
       nextActionChoices(),
       typeof leadStatusChoices === "function" ? leadStatusChoices() : Promise.resolve([] as Choice[]),
     ]);
-    this.activityTypes = activityTypes;
+    const hasCurrentStatus =
+      Boolean(this.currentLeadStatus) &&
+      leadStatuses.some(([code]) => code === this.currentLeadStatus);
+    const statusChoices: Choice[] = [
+      ["", "— Keep current status —"],
+      ...(this.currentLeadStatus && !hasCurrentStatus
+        ? ([[this.currentLeadStatus, this.currentLeadStatus]] as Choice[])
+        : []),
+      ...leadStatuses,
+      [OTHER_OUTCOME, "Other (enter below)"],
+    ];
 
+    this.activityTypes = activityTypes;
     this.setFields(
       bootstrapFields({
         activity_type: new ChoiceField({ choices: this.activityTypes, label: "Activity type" }),
@@ -119,11 +131,17 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
           widget: new TextInput({ class: "form-control", placeholder: "Type the outcome…" }),
         }),
         lead_status: new ChoiceField({
-          choices: [["", "— Keep current status —"], ...leadStatuses],
+          choices: statusChoices,
           required: false,
           initial: this.currentLeadStatus,
           label: "Update lead status (optional)",
           helpText: "Optional — change only if you want to update the lead’s status.",
+        }),
+        lead_status_other: new CharField({
+          required: false,
+          maxLength: 50,
+          label: "Custom lead status",
+          widget: new TextInput({ class: "form-control", placeholder: "Enter custom lead status…" }),
         }),
         has_next_action: new ChoiceField({
           choices: [
@@ -182,6 +200,11 @@ export class LeadActivityForm extends Form<LeadActivityCleaned> {
 
   protected override async clean() {
     const c = this.cleaned_data;
+    if (!this.hasError("lead_status") && !this.hasError("lead_status_other") && c.lead_status === OTHER_OUTCOME) {
+      const customStatus = (c.lead_status_other ?? "").trim();
+      if (!customStatus) return this.addError("lead_status_other", "Enter a custom lead status, or choose a different option above.");
+      c.lead_status = customStatus.slice(0, 50);
+    }
     if (this.hasError("outcome_preset") || this.hasError("outcome_other")) return;
     const preset = c.outcome_preset ?? "";
     const other = (c.outcome_other ?? "").trim();
