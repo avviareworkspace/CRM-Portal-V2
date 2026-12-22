@@ -16,10 +16,13 @@ export type LeadUpdateData = Prisma.LeadUncheckedUpdateInput;
 
 const LEAD_ID_ATTEMPTS = 10;
 
-function normaliseContactFields<T extends { phone?: unknown; alternate_phone?: unknown }>(data: T): T {
+function normaliseContactFields<T extends { phone?: unknown; alternate_phone?: unknown; whatsapp_phone?: unknown }>(data: T): T {
   if (typeof data.phone === "string") data.phone = normalizeLeadPhone(data.phone);
   if (typeof data.alternate_phone === "string" && data.alternate_phone) {
     data.alternate_phone = normalizeLeadPhone(data.alternate_phone);
+  }
+  if (typeof data.whatsapp_phone === "string" && data.whatsapp_phone) {
+    data.whatsapp_phone = normalizeLeadPhone(data.whatsapp_phone);
   }
   return data;
 }

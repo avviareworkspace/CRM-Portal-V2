@@ -40,8 +40,6 @@ export const IMPORT_FIELD_ALIASES: Record<string, readonly string[]> = {
     "phone_no",
     "contact_number",
     "contact_no",
-    "whatsapp",
-    "whatsapp_number",
     "cell",
     "cellphone",
     "phone number",
@@ -50,7 +48,6 @@ export const IMPORT_FIELD_ALIASES: Record<string, readonly string[]> = {
     "phone no",
     "contact number",
     "contact no",
-    "whatsapp number",
     "cell phone",
     "primary phone",
     "primary mobile",
@@ -72,11 +69,53 @@ export const IMPORT_FIELD_ALIASES: Record<string, readonly string[]> = {
     "alternate_phone",
     "alternatePhone",
     "alt_phone",
+    "alt_no",
+    "alt_number",
+    "secondary",
     "secondary_phone",
+    "secondary_no",
+    "secondary_number",
+    "secondary_mobile",
+    "secondary_contact",
     "alternate mobile",
     "alt mobile",
+    "alt phone",
+    "alt no",
+    "alt number",
+    "alt contact",
+    "alternate contact",
+    "alternate phone number",
     "secondary mobile",
-    "alternate phone",
+    "secondary phone",
+    "secondary phone number",
+    "secondary no",
+    "secondary number",
+    "secondary contact",
+    "second phone",
+    "2nd phone",
+  ],
+  whatsapp_phone: [
+    "whatsapp_phone",
+    "whatsappPhone",
+    "whatsapp",
+    "whatsapp_no",
+    "whatsapp_number",
+    "whatsapp_mobile",
+    "whatsapp_contact",
+    "wa_number",
+    "wa_phone",
+    "wa_no",
+    "whatsapp phone",
+    "whatsapp phone number",
+    "whatsapp no",
+    "whatsapp number",
+    "whatsapp mobile",
+    "whatsapp mobile no",
+    "whatsapp mobile number",
+    "whatsapp contact",
+    "wa number",
+    "wa phone",
+    "wa no",
   ],
   address: ["address", "full_address", "residential_address", "full address", "home address"],
   school_name: [
@@ -145,6 +184,16 @@ export const IMPORT_FIELD_ALIASES: Record<string, readonly string[]> = {
     "website source",
     "source campaign",
   ],
+  tags: [
+    "tags",
+    "tag",
+    "lead_tags",
+    "lead_tag",
+    "labels",
+    "label",
+    "lead tags",
+    "lead tag",
+  ],
 };
 
 /** Prefer required / high-value fields when two columns compete for a fuzzy match. */
@@ -153,6 +202,7 @@ const FIELD_PRIORITY = [
   "phone",
   "email",
   "alternate_phone",
+  "whatsapp_phone",
   "address",
   "school_name",
   "graduation_status",
@@ -165,6 +215,7 @@ const FIELD_PRIORITY = [
   "city",
   "notes",
   "source",
+  "tags",
 ] as const;
 
 export type ImportCanonicalField = (typeof FIELD_PRIORITY)[number];
@@ -242,8 +293,9 @@ function fuzzyAliasField(headerNorm: string, claimed: Set<string>): ImportCanoni
       score = 1;
     } else {
       const dist = levenshtein(headerNorm, aliasNorm);
-      // One-character typos ("Phon" → phone, "Ful Name" → fullName).
+      // One- or two-character typos ("Phon" → phone, "Ful Name" → fullName, "Whatsap No" → whatsappno).
       if (dist <= 1 && Math.min(headerNorm.length, aliasNorm.length) >= 4) score = 0.9;
+      else if (dist <= 2 && Math.min(headerNorm.length, aliasNorm.length) >= 7) score = 0.85;
       else if (headerNorm.includes(aliasNorm) && aliasNorm.length >= 4) {
         score = 0.92 * (aliasNorm.length / headerNorm.length);
       } else if (aliasNorm.includes(headerNorm) && headerNorm.length >= 4) {
@@ -254,7 +306,7 @@ function fuzzyAliasField(headerNorm: string, claimed: Set<string>): ImportCanoni
       }
     }
     // Conservative threshold — avoid mapping "city" to "priority" etc.
-    if (score < 0.84) continue;
+    if (score < 0.8) continue;
     if (!best || score > best.score + 0.001) {
       best = { field, score };
     } else if (best && Math.abs(score - best.score) < 0.001) {

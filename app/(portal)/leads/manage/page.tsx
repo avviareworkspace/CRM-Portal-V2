@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Card, Empty, PageHeader, Pager, PriorityBadge, StatusBadge } from "@/components/ui";
+import { LeadTagPills } from "@/components/lead-tags";
 import { reverse } from "@/http/urls";
 import { paginate } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 import { extractManageLeadFilters, leadListInclude, manageLeadsWhere, UNASSIGNED } from "@/modules/leads/lead.queries";
+import { listAllTags, tagsForLeads } from "@/modules/leads/tags.service";
 import { ensureRecentPortalSync } from "@/modules/integrations/portal-backfill.service";
 import { fullName, presentAll, presentCounsellor, presentLead } from "@/modules/presenters";
 import { activeLeadStatusChoices, allLeadStatusChoices, LEAD_PRIORITIES } from "@/modules/reference/reference.service";
@@ -12,7 +14,7 @@ import { adminCan } from "@/server/auth";
 import { readSearch, type SearchParams } from "@/server/request";
 import { DELETE_ALL_CONFIRM_PHRASE } from "../format";
 import { ConfirmButton, SelectAll } from "./controls";
-import { assignRowLead, assignSelectedLeads, bulkDeleteLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
+import { assignRowLead, assignSelectedLeads, bulkDeleteLeads, bulkTagSelectedLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
 
 export const metadata = { title: "Manage Leads" };
 
@@ -31,7 +33,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
   const canUploadLead = adminCan(user.admin_profile, "upload_lead");
   const canDelete = adminCan(user.admin_profile, "delete");
 
-  const [leads, totalInSystem, unassignedCount, statusRows, counsellors, sources, associates, statusChoices, allStatuses] = await Promise.all([
+  const [leads, totalInSystem, unassignedCount, statusRows, counsellors, sources, associates, allTags, statusChoices, allStatuses] = await Promise.all([
     paginate(
       search.page,
       50,
@@ -44,9 +46,11 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
     prisma.counsellor.findMany({ where: { is_active: true }, include: { admin: true }, orderBy: { admin: { first_name: "asc" } } }),
     prisma.leadSource.findMany({ where: { is_active: true }, orderBy: { name: "asc" } }),
     prisma.admissionAssociate.findMany({ orderBy: { name: "asc" } }),
+    listAllTags(),
     activeLeadStatusChoices(),
     allLeadStatusChoices(),
   ]);
+  const tagsByLead = await tagsForLeads(leads.map((lead) => lead.id));
   presentAll(leads, (lead) => presentLead(lead));
   const counsellorRows = presentAll(counsellors, (counsellor) => presentCounsellor(counsellor));
 
@@ -295,6 +299,17 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                     </select>
                   </div>
                 </div>
+                <div className="col-md-2">
+                  <div className="form-group">
+                    <label htmlFor="tag">Tag</label>
+                    <select className="form-control" id="tag" name="tag" defaultValue={filters.tag ?? ""}>
+                      <option value="">All Tags</option>
+                      {allTags.map((t) => (
+                        <option key={t.id} value={String(t.id)}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <div className="col-md-1">
                   <div className="form-group">
                     <label>&nbsp;</label>
@@ -313,6 +328,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                     {filters.source ? <span className="badge badge-info mr-1">Source: {selectedSourceName}</span> : null}
                     {filters.applied_via ? <span className="badge badge-info mr-1">Applied Via: {filters.applied_via}</span> : null}
                     {filters.associate ? <span className="badge badge-info mr-1">Associate: {associates.find((a) => String(a.id) === filters.associate)?.name ?? filters.associate}</span> : null}
+                    {filters.tag ? <span className="badge badge-info mr-1">Tag: {allTags.find((t) => String(t.id) === filters.tag)?.name ?? filters.tag}</span> : null}
                   </span>
                 </div>
               ) : null}
@@ -376,6 +392,7 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                             <div className="small mt-1">
                               {lead.phone ? <a href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-muted">Not provided</span>}
                             </div>
+                            <LeadTagPills tags={tagsByLead.get(lead.id) ?? []} small />
                           </td>
                           <td>
                             <div>{lead.course_interested || "-"}</div>
@@ -486,6 +503,31 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                   >
                     <i className="fas fa-user-check mr-1" /> Assign Selected
                   </ConfirmButton>
+                </div>
+                <div className="d-flex flex-wrap align-items-center" style={{ gap: "0.4rem" }}>
+                  <select
+                    name="bulk_tag_id"
+                    aria-label="Tag selected leads"
+                    className="form-control form-control-sm"
+                    style={{ width: "auto", minWidth: "150px" }}
+                    defaultValue=""
+                  >
+                    <option value="">— Existing tag —</option>
+                    {allTags.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    name="bulk_tag_name"
+                    placeholder="Or new tag…"
+                    className="form-control form-control-sm"
+                    style={{ width: "130px" }}
+                    maxLength={60}
+                  />
+                  <button type="submit" formAction={bulkTagSelectedLeads} className="btn btn-info btn-sm">
+                    <i className="fas fa-tag mr-1" /> Tag Selected
+                  </button>
                 </div>
                 <ConfirmButton formAction={openBulkTransfer} className="btn btn-warning btn-sm">
                   Transfer Selected

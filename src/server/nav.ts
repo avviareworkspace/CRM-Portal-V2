@@ -19,6 +19,7 @@ const SECTIONS: Record<string, string[]> = {
   admin_admins: ["manage_admins", "add_admin", "edit_admin", "delete_admin"],
   admin_lead_sources: ["manage_lead_sources", "add_lead_source", "edit_lead_source", "delete_lead_source", "lead_source_detail"],
   admin_lead_statuses: ["manage_lead_statuses", "add_lead_status", "edit_lead_status", "delete_lead_status"],
+  admin_lead_tags: ["manage_lead_tags"],
   admin_activity_types: ["manage_activity_types", "add_activity_type", "edit_activity_type", "delete_activity_type"],
   admin_meta: ["manage_meta_integration"],
   admin_aisensy: ["manage_aisensy_integration"],

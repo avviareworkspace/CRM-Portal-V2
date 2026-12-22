@@ -6,10 +6,12 @@ import { prisma } from "@/lib/prisma";
 import { ACTIVITY_OUTCOME_CHOICES, OTHER_OUTCOME } from "@/modules/activities/activity.form";
 import { logDataAccess } from "@/modules/leads/audit";
 import { counsellorQueueOrder, myLeadsWhere } from "@/modules/leads/lead.queries";
+import { listAllTags, tagsForLeads } from "@/modules/leads/tags.service";
 import { presentActivity, presentLead } from "@/modules/presenters";
 import { LEAD_PRIORITIES, allLeadStatusChoices, leadStatusChoices } from "@/modules/reference/reference.service";
 import { readSearch, type SearchParams } from "@/server/request";
 import { Card, Empty, PageHeader, Pager, PriorityBadge, StatusBadge } from "@/components/ui";
+import { LeadTagPills } from "@/components/lead-tags";
 import { accessActor } from "../../_lib/access";
 import { myLeadFiltersFrom, persistMyLeadFilters } from "../../_lib/my-leads-filters";
 import { counsellorContext } from "../_lib/owned";
@@ -33,7 +35,7 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
   const { user, counsellor } = await counsellorContext();
   const filters = myLeadFiltersFrom(query);
   const where = await myLeadsWhere(counsellor.id, filters);
-  const [leads, totalAssigned, sources, statusChoices, allStatuses] = await Promise.all([
+  const [leads, totalAssigned, sources, allTags, statusChoices, allStatuses] = await Promise.all([
     paginate(
       query.page,
       50,
@@ -49,9 +51,11 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
     ),
     prisma.lead.count({ where: { assigned_counsellor_id: counsellor.id } }),
     prisma.leadSource.findMany({ where: { is_active: true }, orderBy: { name: "asc" } }),
+    listAllTags(),
     leadStatusChoices(),
     allLeadStatusChoices(),
   ]);
+  const tagsByLead = await tagsForLeads(leads.map((lead) => lead.id));
   const latest = leads.length
     ? await prisma.leadActivity.findMany({
         where: {
@@ -80,6 +84,7 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
   const statusDisplay = filters.status ? (new Map(allStatuses).get(filters.status) ?? filters.status) : "";
   const priorityDisplay = filters.priority ? (new Map(LEAD_PRIORITIES).get(filters.priority) ?? filters.priority) : "";
   const sourceName = /^\d+$/.test(filters.source ?? "") ? (sources.find((source) => source.id === Number(filters.source))?.name ?? "") : "";
+  const tagName = /^\d+$/.test(filters.tag ?? "") ? (allTags.find((t) => t.id === Number(filters.tag))?.name ?? "") : "";
   const outcomeDisplay = new Map(OUTCOME_FILTER_CHOICES).get(outcomeFilter as (typeof OUTCOME_FILTER_CHOICES)[number][0]) ?? outcomeFilter;
 
   return (
@@ -201,6 +206,15 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                     <input className="form-control form-control-sm" id="ml_created_to" type="date" name="created_to" defaultValue={filters.created_to ?? ""} />
                   </div>
                 </div>
+                <div className="col-md-3">
+                  <div className="form-group mb-2">
+                    <label htmlFor="ml_tag">Tag</label>
+                    <select className="form-control form-control-sm" id="ml_tag" name="tag" defaultValue={filters.tag ?? ""}>
+                      <option value="">All tags</option>
+                      {allTags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </div>
+                </div>
               </div>
               {filtersActive ? (
                 <p className="mb-2">
@@ -211,6 +225,7 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                   {statusDisplay ? <span className="badge badge-light border ml-1">Status: {statusDisplay}</span> : null}
                   {priorityDisplay ? <span className="badge badge-light border ml-1">{priorityDisplay}</span> : null}
                   {sourceName ? <span className="badge badge-light border ml-1">{sourceName}</span> : null}
+                  {tagName ? <span className="badge badge-light border ml-1">Tag: {tagName}</span> : null}
                   {outcomeDisplay && outcomeFilter ? <span className="badge badge-light border ml-1">Outcome: {outcomeDisplay}</span> : null}
                 </p>
               ) : null}
@@ -229,7 +244,10 @@ export default async function MyLeadsPage({ searchParams }: { searchParams: Prom
                     {rows.map(({ lead, recent }, index) => (
                       <tr key={lead.id}>
                         <td>{leads.start_index + index}</td>
-                        <td>{lead.first_name} {lead.last_name}</td>
+                        <td>
+                          <div>{lead.first_name} {lead.last_name}</div>
+                          <LeadTagPills tags={tagsByLead.get(lead.id) ?? []} small />
+                        </td>
                         <td>{lead.school_name || "—"}</td>
                         <td>{lead.email}</td>
                         <td>

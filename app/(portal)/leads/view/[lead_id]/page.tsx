@@ -4,11 +4,13 @@ import { notFound, redirect } from "next/navigation";
 import { PostButton } from "@/components/client-form";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { Card, Empty, PriorityBadge, StatusBadge } from "@/components/ui";
+import { LeadTagsPanel } from "@/components/lead-tags";
 import { PortalTimeline } from "@/components/portal-timeline";
 import { field } from "@/http/params";
 import { reverse } from "@/http/urls";
 import { prisma } from "@/lib/prisma";
 import { updateLead } from "@/modules/leads/lead.repository";
+import { attachTagToLeads, listAllTags, removeTagFromLead, tagsForLead } from "@/modules/leads/tags.service";
 import { statusHistory } from "@/modules/leads/status-history";
 import { formatAdminReplyMessage, leadCoordinationThread } from "@/modules/notifications/coordination";
 import { fullName, presentActivity, presentAll, presentBusiness, presentLead } from "@/modules/presenters";
@@ -97,6 +99,28 @@ async function replyToCounsellor(leadId: number, fd: FormData) {
   redirect(reverse("admin_view_lead", leadId));
 }
 
+async function addAdminLeadTag(leadId: number, fd: FormData) {
+  "use server";
+  const adminUser = await requireAdmin();
+  const body = recordFromFormData(fd);
+  const tagRaw = field(body, "tag_id");
+  const tagName = field(body, "tag_name");
+  const tagColor = field(body, "tag_color");
+  const tagId = tagRaw && /^\d+$/.test(tagRaw) ? Number(tagRaw) : null;
+  const res = await attachTagToLeads([leadId], { tagId, tagName, color: tagColor }, adminUser.id);
+  if (!res.tag) await flash("warning", "Select an existing tag or enter a tag name.");
+  else await flash("success", `Tag “${res.tag.name}” added.`);
+  redirect(reverse("admin_view_lead", leadId));
+}
+
+async function removeAdminLeadTag(leadId: number, tagId: number) {
+  "use server";
+  await requireAdmin();
+  await removeTagFromLead(leadId, tagId);
+  await flash("info", "Tag removed.");
+  redirect(reverse("admin_view_lead", leadId));
+}
+
 export default async function ViewLeadPage({ params }: { params: Promise<{ lead_id: string }> }) {
   const leadId = requiredId((await params).lead_id);
   const user = await requireAdmin();
@@ -105,7 +129,7 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     include: { assigned_counsellor: { include: { admin: true } }, source: true, admission_associate: true },
   });
   if (!lead) notFound();
-  const [activities, business, history, counsellors, coordinationThread] = await Promise.all([
+  const [activities, business, history, counsellors, coordinationThread, leadTags, allTags] = await Promise.all([
     prisma.leadActivity.findMany({
       where: { lead_id: leadId },
       include: { counsellor: { include: { admin: true } }, logged_by_admin: true },
@@ -115,6 +139,8 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
     statusHistory(leadId),
     counsellorOptions(),
     leadCoordinationThread(leadId, lead.assigned_counsellor_id).catch(() => []),
+    tagsForLead(leadId),
+    listAllTags(),
   ]);
   presentLead(lead);
   presentAll(activities, (activity) => presentActivity(activity));
@@ -145,6 +171,12 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                   {lead.payment_status}
                 </span>
               ) : null}
+              {leadTags.map((tag) => (
+                <span key={tag.id} className={`badge badge-${tag.color}`}>
+                  <i className="fas fa-tag mr-1" style={{ fontSize: "0.75em" }} />
+                  {tag.name}
+                </span>
+              ))}
             </div>
           </div>
           <div className="crm-lead-actions">
@@ -198,8 +230,21 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                       <td>{lead.phone ? <a href={`tel:${lead.phone}`}>{lead.phone}</a> : <span className="text-muted">Not provided</span>}</td>
                     </tr>
                     <tr>
-                      <td><strong>Alternate Phone:</strong></td>
+                      <td><strong>Secondary / Alternate Phone:</strong></td>
                       <td>{lead.alternate_phone ? <a href={`tel:${lead.alternate_phone}`}>{lead.alternate_phone}</a> : <span className="text-muted">Not provided</span>}</td>
+                    </tr>
+                    <tr>
+                      <td><strong>WhatsApp No.:</strong></td>
+                      <td>
+                        {lead.whatsapp_phone ? (
+                          <a href={`https://wa.me/${lead.whatsapp_phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">
+                            <i className="fab fa-whatsapp text-success mr-1" />
+                            {lead.whatsapp_phone}
+                          </a>
+                        ) : (
+                          <span className="text-muted">Not provided</span>
+                        )}
+                      </td>
                     </tr>
                     <tr><td><strong>School Name:</strong></td><td>{lead.school_name || "Not provided"}</td></tr>
                     <tr><td><strong>Position:</strong></td><td>{lead.position || "Not provided"}</td></tr>
@@ -326,6 +371,16 @@ export default async function ViewLeadPage({ params }: { params: Promise<{ lead_
                 </div>
               </div>
             ) : null}
+            <div className="mt-3">
+              <h4 className="crm-section-title">Tags</h4>
+              <LeadTagsPanel
+                tags={leadTags}
+                allTags={allTags}
+                addAction={addAdminLeadTag.bind(null, leadId)}
+                removeAction={removeAdminLeadTag.bind(null, leadId)}
+              />
+            </div>
+
             <div className="mt-3">
               <h4 className="crm-section-title">Notes</h4>
               {(() => {

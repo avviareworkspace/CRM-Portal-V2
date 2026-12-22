@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma";
+import { DEFAULT_TAG_SEEDS, seedDefaultTags } from "../leads/tags.service";
 import { invalidateReferenceData } from "./reference.service";
 
 export const LEAD_STATUS_SEEDS = [
@@ -65,7 +66,7 @@ export const ENTRANCE_EXAM_SEEDS = [
 
 /** Idempotent: inserts missing codes only, never overwrites edits made in the admin panel. */
 export async function seedReferenceData() {
-  const created = { lead_statuses: 0, activity_types: 0, next_actions: 0, lead_sources: 0, entrance_exams: 0 };
+  const created = { lead_statuses: 0, activity_types: 0, next_actions: 0, lead_sources: 0, entrance_exams: 0, lead_tags: 0 };
 
   for (const row of LEAD_STATUS_SEEDS) {
     const exists = await prisma.leadStatus.findUnique({ where: { code: row.code }, select: { id: true } });
@@ -97,6 +98,7 @@ export async function seedReferenceData() {
     await prisma.entranceExam.create({ data: { ...row, is_active: true } });
     created.entrance_exams++;
   }
+  created.lead_tags = await seedDefaultTags(DEFAULT_TAG_SEEDS);
 
   await invalidateReferenceData();
   return created;

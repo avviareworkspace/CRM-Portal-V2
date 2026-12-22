@@ -24,7 +24,7 @@ const METHODS = [
 
 async function save(_state: FormState, fd: FormData): Promise<FormState> {
   "use server";
-  await requirePermission("upload_lead");
+  const actor = await requirePermission("upload_lead");
   const input = await formInput(fd);
   const form = await LeadImportForm.create(input);
   if (!(await form.isValid())) {
@@ -40,6 +40,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
       assignedCounsellorId: assigned_counsellor,
       autoAssign: Boolean(field(input.data, "auto_assign")),
       assignmentMethod: field(input.data, "assignment_method") || "round_robin",
+      actorUserId: actor.id,
     });
     for (const message of result.messages) await flash(message.level, message.text);
     if (result.failures.length) {
@@ -77,8 +78,8 @@ export default async function ImportLeadsPage() {
               <ul className="mb-0 mt-2">
                 <li><strong>Required:</strong> name, phone</li>
                 <li>
-                  <strong>Optional:</strong> email, alternate_phone, address, School Name, course_interested, graduation_status
-                  (YES/NO), graduation_course, graduation_year, graduation_college, industry, city, notes, source (overrides the selected Lead Source when provided)
+                  <strong>Optional:</strong> email, alternate_phone (secondary phone), whatsapp_phone, address, School Name, course_interested, graduation_status
+                  (YES/NO), graduation_course, graduation_year, graduation_college, industry, city, notes, source (overrides the selected Lead Source when provided), tags (comma-separated)
                 </li>
                 <li>
                   <strong>Note:</strong> If graduation_status is &quot;NO&quot;, graduation_course and graduation_college will be set to

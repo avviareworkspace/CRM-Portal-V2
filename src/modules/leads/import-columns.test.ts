@@ -19,21 +19,27 @@ describe("import column matching", () => {
     const mapping = resolveImportColumnMapping([
       "Full Name",
       "Mobile Number",
+      "Secondary Phone",
+      "WhatsApp No",
       "E-mail Address",
       "School Name",
       "Course Interested",
       "Graduation Year",
       "Lead Source",
       "Remarks",
+      "Lead Tags",
     ]);
     expect(mapping.name).toBe("Full Name");
     expect(mapping.phone).toBe("Mobile Number");
+    expect(mapping.alternate_phone).toBe("Secondary Phone");
+    expect(mapping.whatsapp_phone).toBe("WhatsApp No");
     expect(mapping.email).toBe("E-mail Address");
     expect(mapping.school_name).toBe("School Name");
     expect(mapping.course_interested).toBe("Course Interested");
     expect(mapping.graduation_year).toBe("Graduation Year");
     expect(mapping.source).toBe("Lead Source");
     expect(mapping.notes).toBe("Remarks");
+    expect(mapping.tags).toBe("Lead Tags");
   });
 
   it("accepts close spellings without stealing another field's column", () => {
@@ -41,6 +47,23 @@ describe("import column matching", () => {
     expect(mapping.name).toBe("Ful Name");
     expect(mapping.phone).toBe("Phon");
     expect(mapping.city).toBe("City");
+  });
+
+  it("matches case-insensitive headers and near-names for secondary, whatsapp, and tags", () => {
+    const mapping = resolveImportColumnMapping([
+      "NAME",
+      "PHONE",
+      "SECONDRY PHONE",
+      "WHATSAP NO",
+      "EMAIL ID",
+      "LEAD TGS",
+    ]);
+    expect(mapping.name).toBe("NAME");
+    expect(mapping.phone).toBe("PHONE");
+    expect(mapping.alternate_phone).toBe("SECONDRY PHONE");
+    expect(mapping.whatsapp_phone).toBe("WHATSAP NO");
+    expect(mapping.email).toBe("EMAIL ID");
+    expect(mapping.tags).toBe("LEAD TGS");
   });
 
   it("imports a row whose headers only look similar to the template", () => {

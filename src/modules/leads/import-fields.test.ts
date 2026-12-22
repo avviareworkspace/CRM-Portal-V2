@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMPORT_TEMPLATE_HEADERS, leadFromImportRow } from "./import.service";
+import { extractImportTags, IMPORT_TEMPLATE_HEADERS, leadFromImportRow } from "./import.service";
 
 describe("lead import fields", () => {
   it("uses Avviare CRM column names in the template", () => {
@@ -8,6 +8,7 @@ describe("lead import fields", () => {
       "email",
       "phone",
       "alternate_phone",
+      "whatsapp_phone",
       "address",
       "School Name",
       "graduation_status",
@@ -17,6 +18,7 @@ describe("lead import fields", () => {
       "course_interested",
       "industry",
       "source",
+      "tags",
     ]);
   });
 
@@ -27,6 +29,7 @@ describe("lead import fields", () => {
         email: "riya@example.com",
         phone: "+919876543210",
         alternate_phone: "9876500000",
+        whatsapp_phone: "+919876511111",
         address: "Sector 62, Noida",
         "School Name": "DPS Noida",
         graduation_status: "YES",
@@ -43,6 +46,7 @@ describe("lead import fields", () => {
     expect(lead.last_name).toBe("Sharma");
     expect(lead.phone).toBe("9876543210");
     expect(lead.alternate_phone).toBe("9876500000");
+    expect(lead.whatsapp_phone).toBe("9876511111");
     expect(lead.school_name).toBe("DPS Noida");
     expect(lead.graduation_status).toBe("YES");
     expect(lead.is_graduated).toBe("YES");
@@ -87,5 +91,15 @@ describe("lead import fields", () => {
     expect(lead.email).toBe("priya@example.com");
     expect(lead.course_interested).toBe("BCA");
     expect(lead.city).toBe("Noida");
+  });
+
+  it("extracts and deduplicates optional tags from import rows", () => {
+    expect(extractImportTags({ tags: "Hot, Scholarship; hot | Campus Visit, " })).toEqual([
+      "Hot",
+      "Scholarship",
+      "Campus Visit",
+    ]);
+    expect(extractImportTags({ "Lead Tags": "Warm" })).toEqual(["Warm"]);
+    expect(extractImportTags({ name: "No Tags" })).toEqual([]);
   });
 });

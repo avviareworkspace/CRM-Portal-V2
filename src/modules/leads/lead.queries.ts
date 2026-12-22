@@ -3,8 +3,9 @@ import { normalizeLeadPhone } from "../../lib/phone";
 import { likePattern, prisma, Prisma } from "../../lib/prisma";
 import { localDayBounds, parseIsoDate } from "../../lib/time";
 import { PRESET_OUTCOMES } from "../activities/activity.form";
+import { leadIdsWithTag } from "./tags.service";
 
-export const MANAGE_LEADS_FILTER_PARAMS = ["search", "status", "priority", "counsellor", "source", "applied_via", "associate"] as const;
+export const MANAGE_LEADS_FILTER_PARAMS = ["search", "status", "priority", "counsellor", "source", "applied_via", "associate", "tag"] as const;
 export const UNASSIGNED = "none";
 
 export type ManageLeadFilters = Partial<Record<(typeof MANAGE_LEADS_FILTER_PARAMS)[number], string>>;
@@ -43,6 +44,7 @@ async function idsMatchingLeadSearch(rawTerm: string, assignedCounsellorId?: num
         OR l.email COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
         OR l.phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
         OR l.alternate_phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
+        OR l.whatsapp_phone COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
         OR l.lead_id COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
         OR l.school_name COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
         OR l.course_interested COLLATE utf8mb4_unicode_ci LIKE (${pattern} COLLATE utf8mb4_unicode_ci)
@@ -58,6 +60,7 @@ async function idsMatchingLeadSearch(rawTerm: string, assignedCounsellorId?: num
         OR (${normPattern !== null} AND (
           l.phone COLLATE utf8mb4_unicode_ci LIKE (${normPattern ?? ""} COLLATE utf8mb4_unicode_ci)
           OR l.alternate_phone COLLATE utf8mb4_unicode_ci LIKE (${normPattern ?? ""} COLLATE utf8mb4_unicode_ci)
+          OR l.whatsapp_phone COLLATE utf8mb4_unicode_ci LIKE (${normPattern ?? ""} COLLATE utf8mb4_unicode_ci)
         ))
       )
   `;
@@ -81,6 +84,7 @@ export async function manageLeadsWhere(params: FieldBag): Promise<Prisma.LeadWhe
   if (f.source && /^-?\d+$/.test(f.source)) and.push({ source_id: Number(f.source) });
   if (f.applied_via === "DIRECT" || f.applied_via === "ASSOCIATE") and.push({ applied_via: f.applied_via });
   if (f.associate && /^-?\d+$/.test(f.associate)) and.push({ admission_associate_id: Number(f.associate) });
+  if (f.tag && /^\d+$/.test(f.tag)) and.push({ id: { in: await leadIdsWithTag(f.tag) } });
   return and.length ? { AND: and } : {};
 }
 
@@ -93,7 +97,7 @@ export const leadListInclude = {
 // ── Counsellor "My Leads" ───────────────────────────────────────────────────
 
 export const MY_LEADS_FILTER_PARAMS = [
-  "search", "status", "priority", "source", "created_from", "created_to", "follow_up", "outcome", "page",
+  "search", "status", "priority", "source", "tag", "created_from", "created_to", "follow_up", "outcome", "page",
 ] as const;
 export type MyLeadFilters = Partial<Record<(typeof MY_LEADS_FILTER_PARAMS)[number], string>>;
 
@@ -135,6 +139,7 @@ export async function myLeadsWhere(counsellorId: number, f: MyLeadFilters): Prom
   if (f.status) and.push({ status: f.status });
   if (f.priority) and.push({ priority: f.priority });
   if (f.source && /^-?\d+$/.test(f.source)) and.push({ source_id: Number(f.source) });
+  if (f.tag && /^\d+$/.test(f.tag)) and.push({ id: { in: await leadIdsWithTag(f.tag) } });
   const from = parseIsoDate(f.created_from);
   if (from) and.push({ created_at: { gte: localDayBounds(from).start } });
   const to = parseIsoDate(f.created_to);

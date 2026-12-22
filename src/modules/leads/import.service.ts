@@ -10,6 +10,7 @@ import { remapImportRow } from "./import-columns";
 import { allocateLeadIds } from "./lead-ids";
 import { createLead, type LeadCreateData } from "./lead.repository";
 import { duplicatePhoneMessage, findLeadByPhone } from "./phone-lookup";
+import { attachTagsToImportedLeads, normalizeTagSlug } from "./tags.service";
 
 export const IMPORT_FAILURES_MAX_ROWS = 5000;
 
@@ -19,6 +20,7 @@ export const IMPORT_TEMPLATE_HEADERS = [
   "email",
   "phone",
   "alternate_phone",
+  "whatsapp_phone",
   "address",
   "School Name",
   "graduation_status",
@@ -28,6 +30,7 @@ export const IMPORT_TEMPLATE_HEADERS = [
   "course_interested",
   "industry",
   "source",
+  "tags",
 ];
 
 export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
@@ -35,7 +38,8 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "John Doe",
     "john.doe@example.com",
     "1234567890",
-    "",
+    "9876500001",
+    "1234567890",
     "221B Baker Street, London",
     "MIT University",
     "YES",
@@ -45,12 +49,14 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "MBA",
     "Technology",
     "Website",
+    "Hot, Scholarship",
   ],
   [
     "Jane Smith",
     "jane.smith@example.com",
     "9876543210",
     "",
+    "9876543210",
     "742 Evergreen Terrace, Springfield",
     "Harvard University",
     "NO",
@@ -60,11 +66,13 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "Digital Marketing",
     "Marketing",
     "Walk-in",
+    "Campus Visit",
   ],
   [
     "Mike Johnson",
     "mike.johnson@example.com",
     "5551234567",
+    "",
     "",
     "12 Palm Avenue, Noida",
     "Stanford University",
@@ -74,6 +82,7 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "Harvard Business School",
     "CFA Certification",
     "Finance",
+    "",
     "",
   ],
 ];
@@ -137,7 +146,7 @@ function failureRow(rowNum: number, row: SheetRow, reason: string): ImportFailur
 }
 
 const MAX_LENGTHS: Record<string, number> = {
-  first_name: 100, last_name: 100, email: 254, phone: 15, alternate_phone: 15, school_name: 200,
+  first_name: 100, last_name: 100, email: 254, phone: 15, alternate_phone: 15, whatsapp_phone: 20, school_name: 200,
   graduation_course: 200, graduation_college: 200, course_interested: 200, industry: 100, city: 100,
 };
 
@@ -184,12 +193,15 @@ export function leadFromImportRow(row: SheetRow, sourceId: number, assignedCouns
     graduationYear = Number.isFinite(n) ? n : null;
   }
 
+  const whatsappRaw = cellAny(mapped, "whatsapp_phone", "whatsapp", "whatsapp_number", "whatsapp_no");
+
   return {
     first_name: first.slice(0, 100),
     last_name: (rest.length ? fullName.slice(first.length).trim() : "").slice(0, 100),
     email,
     phone,
     alternate_phone: cellAny(mapped, "alternate_phone"),
+    whatsapp_phone: whatsappRaw ? normalizeLeadPhone(whatsappRaw) || null : null,
     school_name: schoolName.slice(0, 200),
     position: cellAny(mapped, "position").slice(0, 100),
     address: cellAny(mapped, "address"),
@@ -208,6 +220,23 @@ export function leadFromImportRow(row: SheetRow, sourceId: number, assignedCouns
   };
 }
 
+/** Extract optional comma/semicolon-separated tag names from an import row. */
+export function extractImportTags(row: SheetRow): string[] {
+  const mapped = remapImportRow(row);
+  const raw = cellAny(mapped, "tags", "tag", "lead_tags", "labels");
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,;|]/)) {
+    const clean = part.trim().slice(0, 60);
+    const slug = normalizeTagSlug(clean);
+    if (!clean || !slug || seen.has(slug)) continue;
+    seen.add(slug);
+    out.push(clean);
+  }
+  return out;
+}
+
 export interface ImportOptions {
   buffer: Buffer;
   fileName: string;
@@ -215,6 +244,7 @@ export interface ImportOptions {
   assignedCounsellorId: number | null;
   autoAssign: boolean;
   assignmentMethod: string;
+  actorUserId?: number | null;
 }
 
 export interface ImportResult {
@@ -225,7 +255,7 @@ export interface ImportResult {
 }
 
 export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
-  const pending: Array<{ rowNum: number; row: SheetRow; data: LeadCreateData }> = [];
+  const pending: Array<{ rowNum: number; row: SheetRow; data: LeadCreateData; tags: string[] }> = [];
   const failures: ImportFailureRow[] = [];
   const phonesSeen = new Set<string>();
   const existingSources = await prisma.leadSource.findMany({ select: { id: true, name: true } });
@@ -257,13 +287,14 @@ export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
       if (data.source_campaign) {
         data.source_id = await resolveRowSourceId(data.source_campaign);
       }
-      pending.push({ rowNum, row, data });
+      pending.push({ rowNum, row, data, tags: extractImportTags(row) });
     } catch (err) {
       failures.push(failureRow(rowNum, row, (err as Error).message));
     }
   }
 
   const importedLeadIds: string[] = [];
+  const tagsByLeadCode = new Map<string, string[]>();
   const batchSize = config.uploads.leadImportBatchSize;
   for (let i = 0; i < pending.length; i += batchSize) {
     const chunk = pending.slice(i, i + batchSize);
@@ -276,6 +307,9 @@ export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
     try {
       await prisma.lead.createMany({ data: rows as never });
       importedLeadIds.push(...ids);
+      chunk.forEach((p, j) => {
+        if (p.tags.length) tagsByLeadCode.set(ids[j]!, p.tags);
+      });
     } catch (err) {
       logger.warn({ err, rows: chunk.length }, "bulk lead insert failed; retrying one by one");
       for (const p of chunk) {
@@ -285,6 +319,7 @@ export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
           if (!p.data.email) throw new Error("email: This field cannot be blank.");
           const created = await createLead(p.data, { notifyAssignment: false });
           importedLeadIds.push(created.lead_id);
+          if (p.tags.length) tagsByLeadCode.set(created.lead_id, p.tags);
         } catch (rowErr) {
           failures.push(failureRow(p.rowNum, p.row, (rowErr as Error).message));
         }
@@ -298,6 +333,12 @@ export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
         select: { id: true, first_name: true, last_name: true, lead_id: true, source_id: true, assigned_counsellor_id: true },
       })
     : [];
+  if (tagsByLeadCode.size > 0 && imported.length > 0) {
+    await attachTagsToImportedLeads(
+      imported.map((l) => ({ leadId: l.id, tagNames: tagsByLeadCode.get(l.lead_id) ?? [] })),
+      opts.actorUserId ?? null,
+    );
+  }
   const successCount = imported.length;
   const errorCount = failures.length;
   await notifyLeadsAssigned(imported.filter((l) => l.assigned_counsellor_id));

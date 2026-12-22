@@ -57,6 +57,7 @@ function AdminMenu({ active, shell }: { active: string; shell: ShellState }) {
           <li className="nav-header">SETTINGS</li>
           <Item href={reverse("manage_lead_sources")} icon="fas fa-tags" label="Lead Sources" active={active === "admin_lead_sources"} />
           <Item href={reverse("manage_lead_statuses")} icon="fas fa-flag" label="Lead Statuses" active={active === "admin_lead_statuses"} />
+          <Item href={reverse("manage_lead_tags")} icon="fas fa-tag" label="Lead Tags" active={active === "admin_lead_tags"} />
           <Item href={reverse("manage_activity_types")} icon="fas fa-tasks" label="Activity Types" active={active === "admin_activity_types"} />
         </>
       ) : null}

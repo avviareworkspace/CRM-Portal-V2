@@ -7,12 +7,14 @@ import { reverse } from "@/http/urls";
 import { logDataAccess, maybeAlertLeadViewBurst } from "@/modules/leads/audit";
 import { profileEditHistory } from "@/modules/leads/field-history";
 import { statusHistory } from "@/modules/leads/status-history";
+import { attachTagToLeads, listAllTags, removeTagFromLead, tagsForLead } from "@/modules/leads/tags.service";
 import { presentActivity, presentAll, presentLead } from "@/modules/presenters";
 import { LEAD_PRIORITIES, leadStatusChoices, nextActionChoices } from "@/modules/reference/reference.service";
-import { formInput, formMarkup, type FormState } from "@/server/form";
+import { formInput, formMarkup, recordFromFormData, type FormState } from "@/server/form";
 import { flash } from "@/server/flash";
 import { readSearch, requiredId, type SearchParams } from "@/server/request";
 import { PriorityBadge, StatusBadge } from "@/components/ui";
+import { LeadTagsPanel } from "@/components/lead-tags";
 import { PortalTimeline } from "@/components/portal-timeline";
 import { COORDINATION_TOPICS, leadCoordinationThread, notifyAdminsFromCounsellor } from "@/modules/notifications/coordination";
 import { ClientForm, PostButton } from "@/components/client-form";
@@ -169,7 +171,7 @@ export default async function LeadDetailPage({
   await logDataAccess(await accessActor(user.id), "view_lead_detail", { counsellorId: counsellor.id, leadId: raw.id });
   await maybeAlertLeadViewBurst(profile).catch(() => undefined);
   const lead = presentLead(raw);
-  const [history, profileEdits, statuses, nextActionRows, associate, academicProfile, coordinationThread] = await Promise.all([
+  const [history, profileEdits, statuses, nextActionRows, associate, academicProfile, coordinationThread, leadTags, allTags] = await Promise.all([
     statusHistory(lead.id),
     profileEditHistory(lead.id),
     leadStatusChoices(),
@@ -179,6 +181,8 @@ export default async function LeadDetailPage({
       : Promise.resolve(null),
     prisma.leadAcademicProfile.findUnique({ where: { lead_id: lead.id } }),
     leadCoordinationThread(lead.id, counsellor.id).catch(() => []),
+    tagsForLead(lead.id),
+    listAllTags(),
   ]);
   const nextNames = Object.fromEntries(nextActionRows);
   const blankPhone = AlternatePhoneForm.create();
@@ -202,6 +206,12 @@ export default async function LeadDetailPage({
                   {lead.source.name}
                 </span>
               ) : null}
+              {leadTags.map((tag) => (
+                <span key={tag.id} className={`badge badge-${tag.color}`}>
+                  <i className="fas fa-tag mr-1" style={{ fontSize: "0.75em" }} />
+                  {tag.name}
+                </span>
+              ))}
             </div>
           </div>
           <div className="crm-lead-actions">
@@ -266,7 +276,7 @@ export default async function LeadDetailPage({
                     <span className="text-muted">Not provided</span>
                   )}
                 </Field>
-                <Field label="Alternate phone">
+                <Field label="Secondary / Alternate phone">
                   {lead.alternate_phone ? (
                     <RevealPhoneButton
                       url={reverse("reveal_alternate_phone", lead.id)}
@@ -277,7 +287,7 @@ export default async function LeadDetailPage({
                     <span className="text-muted">Not provided</span>
                   )}
                 </Field>
-                <Field label="WhatsApp">{valueOrMuted(lead.whatsapp_phone)}</Field>
+                <Field label="WhatsApp No.">{valueOrMuted(lead.whatsapp_phone)}</Field>
                 <Field label="Preferred language">{valueOrMuted(lead.preferred_language)}</Field>
                 <Field label="City">{valueOrMuted(lead.city)}</Field>
               </div>
@@ -299,6 +309,32 @@ export default async function LeadDetailPage({
                   </ul>
                 </>
               ) : null}
+
+              <h4 className="crm-section-title">Tags</h4>
+              <LeadTagsPanel
+                tags={leadTags}
+                allTags={allTags}
+                addAction={async (fd: FormData) => {
+                  "use server";
+                  const owned = await ownedLead(lead.id);
+                  const body = recordFromFormData(fd);
+                  const tagRaw = String(body.tag_id ?? "").trim();
+                  const tagName = String(body.tag_name ?? "").trim();
+                  const tagColor = String(body.tag_color ?? "primary").trim();
+                  const tagId = tagRaw && /^\d+$/.test(tagRaw) ? Number(tagRaw) : null;
+                  const res = await attachTagToLeads([owned.lead.id], { tagId, tagName, color: tagColor }, owned.user.id);
+                  if (!res.tag) await flash("warning", "Select an existing tag or enter a tag name.");
+                  else await flash("success", `Tag “${res.tag.name}” added.`);
+                  redirect(reverse("lead_detail", owned.lead.id));
+                }}
+                removeAction={async (tagId: number) => {
+                  "use server";
+                  const owned = await ownedLead(lead.id);
+                  await removeTagFromLead(owned.lead.id, tagId);
+                  await flash("info", "Tag removed.");
+                  redirect(reverse("lead_detail", owned.lead.id));
+                }}
+              />
 
               <h4 className="crm-section-title">Add alternate phone</h4>
               <div className="mb-4">

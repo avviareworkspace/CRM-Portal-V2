@@ -83,6 +83,7 @@ export const ROUTES = {
   add_lead_status: "/lead-statuses/add/",
   edit_lead_status: "/lead-statuses/edit/:status_id/",
   delete_lead_status: "/lead-statuses/delete/:status_id/",
+  manage_lead_tags: "/lead-tags/manage/",
   manage_activity_types: "/activity-types/manage/",
   add_activity_type: "/activity-types/add/",
   edit_activity_type: "/activity-types/edit/:type_id/",

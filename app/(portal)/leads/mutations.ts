@@ -4,6 +4,7 @@ import { unstable_rethrow, notFound, redirect } from "next/navigation";
 import { executeAcademicRouting } from "@/modules/ai/ai.service";
 import { assignLeads, UNASSIGNED_ASSIGN_BATCH, unassignedAssignmentMessage } from "@/modules/leads/assignment.service";
 import { runAutoAssignRulesOnUnassigned, saveAutoAssignConfig } from "@/modules/leads/auto-assign.service";
+import { attachTagToLeads } from "@/modules/leads/tags.service";
 import { notifyLeadsAssigned } from "@/modules/notifications/assignment-notifications";
 import { fullName } from "@/modules/presenters";
 import { deleteLeads } from "@/modules/leads/lead.repository";
@@ -376,4 +377,36 @@ export async function runAutoAssignRules(): Promise<void> {
     await flash("error", failureText("Auto-assignment run failed", err));
   }
   redirect(reverse("assign_leads_to_counsellors"));
+}
+
+export async function bulkTagSelectedLeads(fd: FormData): Promise<void> {
+  const adminUser = await requireAdmin();
+  const body = recordFromFormData(fd);
+  const returnTo = field(body, "return_to");
+  const backUrl = returnTo.startsWith("/leads/manage") ? returnTo : reverse("manage_leads");
+  const ids = idList(fieldList(body, "lead_ids"));
+  if (!ids.length) {
+    await flash("warning", "Please select at least one lead to tag.");
+    redirect(backUrl);
+  }
+  const tagRaw = field(body, "bulk_tag_id");
+  const tagName = field(body, "bulk_tag_name");
+  const tagColor = field(body, "bulk_tag_color");
+  const tagId = tagRaw && /^\d+$/.test(tagRaw) ? Number(tagRaw) : null;
+  if (!tagId && !tagName.trim()) {
+    await flash("warning", "Select an existing tag or enter a new tag name.");
+    redirect(backUrl);
+  }
+  try {
+    const res = await attachTagToLeads(ids, { tagId, tagName, color: tagColor }, adminUser.id);
+    if (!res.tag) {
+      await flash("error", "Please enter a valid tag name.");
+    } else {
+      await flash("success", `Tagged ${res.count} lead(s) with “${res.tag.name}”.`);
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+    await flash("error", failureText("Could not tag selected leads", err));
+  }
+  redirect(backUrl);
 }
