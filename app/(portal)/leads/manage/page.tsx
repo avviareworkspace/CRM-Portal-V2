@@ -13,7 +13,7 @@ import { requireAdmin } from "@/server/actor";
 import { adminCan } from "@/server/auth";
 import { readSearch, type SearchParams } from "@/server/request";
 import { DELETE_ALL_CONFIRM_PHRASE } from "../format";
-import { ConfirmButton, SelectAll } from "./controls";
+import { BulkAssignControls, ConfirmButton, SelectAll } from "./controls";
 import { assignRowLead, assignSelectedLeads, bulkDeleteLeads, bulkTagSelectedLeads, deleteAllLeads, deleteLead, openBulkTransfer } from "../mutations";
 
 export const metadata = { title: "Manage Leads" };
@@ -480,30 +480,13 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
                 </table>
               </div>
               <div className="d-flex flex-wrap align-items-center mt-3" style={{ gap: "0.5rem" }}>
-                <div className="d-flex flex-wrap align-items-center" style={{ gap: "0.4rem" }}>
-                  <select
-                    name="assign_counsellor_id"
-                    aria-label="Assign selected leads to counsellor"
-                    className="form-control form-control-sm"
-                    style={{ width: "auto", minWidth: "220px" }}
-                    defaultValue=""
-                  >
-                    <option value="">— Select Counsellor to Assign —</option>
-                    {counsellors.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {fullName(c.admin)} ({c.employee_id})
-                      </option>
-                    ))}
-                    <option value="unassign">Unassign selected</option>
-                  </select>
-                  <ConfirmButton
-                    formAction={assignSelectedLeads}
-                    className="btn btn-success btn-sm"
-                    confirm="Assign the selected leads to the chosen counsellor?"
-                  >
-                    <i className="fas fa-user-check mr-1" /> Assign Selected
-                  </ConfirmButton>
-                </div>
+                <BulkAssignControls
+                  counsellors={counsellors.map((c) => ({
+                    id: c.id,
+                    label: `${fullName(c.admin)} (${c.employee_id})`,
+                  }))}
+                  formAction={assignSelectedLeads}
+                />
                 <div className="d-flex flex-wrap align-items-center" style={{ gap: "0.4rem" }}>
                   <select
                     name="bulk_tag_id"
