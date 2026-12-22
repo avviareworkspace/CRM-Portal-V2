@@ -3,7 +3,7 @@ import path from "node:path";
 import { config } from "@/config/env";
 import { workbookBuffer, XLSX_MIME } from "@/lib/spreadsheet";
 import { IMPORT_TEMPLATE_HEADERS, IMPORT_TEMPLATE_SAMPLE_ROWS } from "@/modules/leads/import.service";
-import { requireAdmin } from "@/server/actor";
+import { requirePermission } from "@/server/actor";
 
 function attachment(filename: string, body: Buffer, contentType: string) {
   return new Response(new Uint8Array(body), {
@@ -15,7 +15,7 @@ function attachment(filename: string, body: Buffer, contentType: string) {
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ file_type: string }> }) {
-  await requireAdmin();
+  await requirePermission("upload_lead");
   const { file_type: type } = await context.params;
   if (type === "excel") {
     const buffer = await workbookBuffer("Lead Import Template", [IMPORT_TEMPLATE_HEADERS, ...IMPORT_TEMPLATE_SAMPLE_ROWS]);

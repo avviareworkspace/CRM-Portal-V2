@@ -55,6 +55,8 @@ export default async function AdminHomePage() {
 
   const profile = user.admin_profile;
   const superadmin = Boolean(profile?.is_superadmin);
+  const canAddLead = adminCan(profile, "add_lead");
+  const canUploadLead = adminCan(profile, "upload_lead");
   const adminName = user.first_name ? `${user.first_name} ${user.last_name}`.trim() : user.email.split("@")[0];
   const todayFormatted = localNow().toFormat("cccc, d LLLL yyyy");
 
@@ -138,12 +140,16 @@ export default async function AdminHomePage() {
             </div>
           </div>
           <div className="crm-hero-actions">
-            <Link href={reverse("add_lead")} className="crm-btn-hero-primary">
-              <i className="fas fa-user-plus" /> Add Lead
-            </Link>
-            <Link href={reverse("import_leads")} className="crm-btn-hero-secondary">
-              <i className="fas fa-file-arrow-up" /> Import CSV
-            </Link>
+            {canAddLead ? (
+              <Link href={reverse("add_lead")} className="crm-btn-hero-primary">
+                <i className="fas fa-user-plus" /> Add Lead
+              </Link>
+            ) : null}
+            {canUploadLead ? (
+              <Link href={reverse("import_leads")} className="crm-btn-hero-secondary">
+                <i className="fas fa-file-arrow-up" /> Import CSV
+              </Link>
+            ) : null}
             <Link href={reverse("manage_leads")} className="crm-btn-hero-secondary">
               <i className="fas fa-table-list" /> View All Leads
             </Link>
@@ -327,27 +333,31 @@ export default async function AdminHomePage() {
                 <i className="fas fa-users mr-1" /> Candidate & Lead Operations
               </div>
               <div className="crm-actions-grid mb-3">
-                <Link href={reverse("add_lead")} className="crm-action-tile">
-                  <div className="crm-action-icon crm-kpi-icon-blue">
-                    <i className="fas fa-user-plus" />
-                  </div>
-                  <div className="crm-action-info">
-                    <div className="crm-action-title">Add New Lead</div>
-                    <div className="crm-action-desc">Direct candidate registration</div>
-                  </div>
-                  <i className="fas fa-chevron-right crm-action-arrow" />
-                </Link>
+                {canAddLead ? (
+                  <Link href={reverse("add_lead")} className="crm-action-tile">
+                    <div className="crm-action-icon crm-kpi-icon-blue">
+                      <i className="fas fa-user-plus" />
+                    </div>
+                    <div className="crm-action-info">
+                      <div className="crm-action-title">Add New Lead</div>
+                      <div className="crm-action-desc">Direct candidate registration</div>
+                    </div>
+                    <i className="fas fa-chevron-right crm-action-arrow" />
+                  </Link>
+                ) : null}
 
-                <Link href={reverse("import_leads")} className="crm-action-tile">
-                  <div className="crm-action-icon crm-kpi-icon-emerald">
-                    <i className="fas fa-file-arrow-up" />
-                  </div>
-                  <div className="crm-action-info">
-                    <div className="crm-action-title">Import Leads</div>
-                    <div className="crm-action-desc">Upload bulk Excel / CSV files</div>
-                  </div>
-                  <i className="fas fa-chevron-right crm-action-arrow" />
-                </Link>
+                {canUploadLead ? (
+                  <Link href={reverse("import_leads")} className="crm-action-tile">
+                    <div className="crm-action-icon crm-kpi-icon-emerald">
+                      <i className="fas fa-file-arrow-up" />
+                    </div>
+                    <div className="crm-action-info">
+                      <div className="crm-action-title">Import Leads</div>
+                      <div className="crm-action-desc">Upload bulk Excel / CSV files</div>
+                    </div>
+                    <i className="fas fa-chevron-right crm-action-arrow" />
+                  </Link>
+                ) : null}
 
                 <Link href={reverse("manage_leads")} className="crm-action-tile">
                   <div className="crm-action-icon crm-kpi-icon-violet">

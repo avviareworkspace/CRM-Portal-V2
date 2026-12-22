@@ -3,6 +3,7 @@ import { saveProfilePicture } from "../../lib/uploads";
 import { prisma, type Db } from "../../lib/prisma";
 import { requireSuperadmin } from "../../server/actor";
 import { invalidateAdminDashboard } from "../dashboard/cache-keys";
+import { setAdminExtraPermissions } from "./admin-extra-permissions";
 import type { UserForm } from "./user.forms";
 
 export interface AdminPermissionInput {
@@ -11,6 +12,8 @@ export interface AdminPermissionInput {
   can_view_performance: boolean;
   can_view_counsellor_work: boolean;
   can_manage_settings: boolean;
+  can_add_lead?: boolean;
+  can_upload_lead?: boolean;
 }
 
 /** Fields shared by every user form; password is hashed only when supplied. */
@@ -72,24 +75,40 @@ export async function deleteUser(userId: number) {
 }
 
 /** Super admins implicitly hold every permission; the checkboxes only apply to regular admins. */
-function adminPermissions(input: AdminPermissionInput): AdminPermissionInput {
-  if (!input.is_superadmin) return input;
+function adminDbPermissions(input: AdminPermissionInput) {
+  if (!input.is_superadmin) {
+    return {
+      is_superadmin: false,
+      can_delete: input.can_delete,
+      can_view_performance: input.can_view_performance,
+      can_view_counsellor_work: input.can_view_counsellor_work,
+      can_manage_settings: input.can_manage_settings,
+    };
+  }
   return { is_superadmin: true, can_delete: true, can_view_performance: true, can_view_counsellor_work: true, can_manage_settings: true };
 }
 
 export async function createAdmin(form: UserForm, permissions: AdminPermissionInput) {
   await requireSuperadmin();
   const columns = await userColumns(form, null);
-  return prisma.user.create({
+  const created = await prisma.user.create({
     data: {
       ...columns,
       password: columns.password ?? "!",
       user_type: "1",
       is_staff: true,
       fcm_token: "",
-      admin_profile: { create: adminPermissions(permissions) },
+      admin_profile: { create: adminDbPermissions(permissions) },
     },
+    include: { admin_profile: true },
   });
+  if (created.admin_profile) {
+    await setAdminExtraPermissions(created.admin_profile.id, {
+      can_add_lead: permissions.is_superadmin || Boolean(permissions.can_add_lead),
+      can_upload_lead: permissions.is_superadmin || Boolean(permissions.can_upload_lead),
+    });
+  }
+  return created;
 }
 
 export async function updateAdmin(adminId: number, userId: number, existingPic: string | null, form: UserForm, permissions: AdminPermissionInput) {
@@ -97,8 +116,12 @@ export async function updateAdmin(adminId: number, userId: number, existingPic: 
   const columns = await userColumns(form, existingPic);
   await prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: columns }),
-    prisma.admin.update({ where: { id: adminId }, data: adminPermissions(permissions) }),
+    prisma.admin.update({ where: { id: adminId }, data: adminDbPermissions(permissions) }),
   ]);
+  await setAdminExtraPermissions(adminId, {
+    can_add_lead: permissions.is_superadmin || Boolean(permissions.can_add_lead),
+    can_upload_lead: permissions.is_superadmin || Boolean(permissions.can_upload_lead),
+  });
 }
 
 const ADMIN_PROFILE_DEFAULTS: AdminPermissionInput = {

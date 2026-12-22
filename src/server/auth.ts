@@ -5,16 +5,21 @@ import { config } from "../config/env";
 export const USER_TYPE_ADMIN = "1";
 export const USER_TYPE_COUNSELLOR = "2";
 
-export type AuthUser = User & { admin_profile: Admin | null; counsellor: Counsellor | null };
+export type AdminProfileWithExtras = Admin & {
+  can_add_lead?: boolean;
+  can_upload_lead?: boolean;
+};
+
+export type AuthUser = User & { admin_profile: AdminProfileWithExtras | null; counsellor: Counsellor | null };
 
 /** Ties the session to the current password hash: changing a password ends other sessions. */
 export function sessionAuthHash(passwordHash: string): string {
   return crypto.createHmac("sha256", config.secretKey).update(`session-auth:${passwordHash}`).digest("hex");
 }
 
-export type AdminPermission = "delete" | "performance" | "counsellor_work" | "settings";
+export type AdminPermission = "delete" | "performance" | "counsellor_work" | "settings" | "add_lead" | "upload_lead";
 
-export function adminCan(profile: Admin | null | undefined, perm: AdminPermission): boolean {
+export function adminCan(profile: AdminProfileWithExtras | null | undefined, perm: AdminPermission): boolean {
   if (!profile) return false;
   if (profile.is_superadmin) return true;
   switch (perm) {
@@ -26,6 +31,10 @@ export function adminCan(profile: Admin | null | undefined, perm: AdminPermissio
       return false;
     case "settings":
       return profile.can_manage_settings;
+    case "add_lead":
+      return profile.can_add_lead ?? true;
+    case "upload_lead":
+      return profile.can_upload_lead ?? true;
   }
 }
 

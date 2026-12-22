@@ -7,6 +7,8 @@ export const DEFAULT_ADD_ADMIN_PERMISSIONS: AdminPermissionInput = {
   can_view_performance: false,
   can_view_counsellor_work: false,
   can_manage_settings: false,
+  can_add_lead: false,
+  can_upload_lead: false,
 };
 
 export function permissionInput(data: Record<string, unknown>): AdminPermissionInput {
@@ -17,6 +19,8 @@ export function permissionInput(data: Record<string, unknown>): AdminPermissionI
     can_view_performance: on("can_view_performance"),
     can_view_counsellor_work: on("can_view_counsellor_work"),
     can_manage_settings: on("can_manage_settings"),
+    can_add_lead: on("can_add_lead"),
+    can_upload_lead: on("can_upload_lead"),
   };
 }
 
@@ -31,6 +35,14 @@ export function permissionMarkup(values: AdminPermissionInput): string {
 <label class="custom-control-label" for="is_superadmin"><strong>Super Admin</strong> (full access)</label>
 </div></div>
 <div id="permission-fields"${values.is_superadmin ? ' style="display:none;"' : ""}>
+<div class="form-group"><div class="custom-control custom-switch">
+<input type="checkbox" class="custom-control-input" id="can_add_lead" name="can_add_lead"${checked(Boolean(values.can_add_lead))}>
+<label class="custom-control-label" for="can_add_lead">Can add leads</label>
+</div></div>
+<div class="form-group"><div class="custom-control custom-switch">
+<input type="checkbox" class="custom-control-input" id="can_upload_lead" name="can_upload_lead"${checked(Boolean(values.can_upload_lead))}>
+<label class="custom-control-label" for="can_upload_lead">Can upload / import leads</label>
+</div></div>
 <div class="form-group"><div class="custom-control custom-switch">
 <input type="checkbox" class="custom-control-input" id="can_delete" name="can_delete"${checked(values.can_delete)}>
 <label class="custom-control-label" for="can_delete">Can delete records</label>

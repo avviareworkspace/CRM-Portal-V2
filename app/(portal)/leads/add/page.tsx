@@ -5,7 +5,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { reverse } from "@/http/urls";
 import { createLead } from "@/modules/leads/lead.repository";
 import { LeadForm, leadFormMarkup } from "@/modules/leads/lead.forms";
-import { requireAdmin } from "@/server/actor";
+import { requirePermission } from "@/server/actor";
 import { flash } from "@/server/flash";
 import { formInput, type FormState } from "@/server/form";
 import { failureText } from "../format";
@@ -14,7 +14,7 @@ export const metadata = { title: "Add Lead" };
 
 async function save(_state: FormState, fd: FormData): Promise<FormState> {
   "use server";
-  await requireAdmin();
+  await requirePermission("add_lead");
   const form = await LeadForm.create("admin", await formInput(fd));
   if (!(await form.isValid())) {
     await flash("error", "Please fill the form properly!");
@@ -32,7 +32,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
 }
 
 export default async function AddLeadPage() {
-  await requireAdmin();
+  await requirePermission("add_lead");
   const form = await LeadForm.create("admin");
   return (
     <>

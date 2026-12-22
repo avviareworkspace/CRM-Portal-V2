@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { Card, Empty, PageHeader } from "@/components/ui";
 import { reverse } from "@/http/urls";
-import { requireAdmin } from "@/server/actor";
+import { requirePermission } from "@/server/actor";
 import { readSession } from "@/server/session";
 import { readImportFailures } from "../../format";
 
 export const metadata = { title: "Lead Import Failures" };
 
 export default async function ImportLeadFailuresPage() {
-  await requireAdmin();
+  await requirePermission("upload_lead");
   const session = await readSession();
   const payload = readImportFailures(session.data);
   const rows = payload?.rows ?? [];

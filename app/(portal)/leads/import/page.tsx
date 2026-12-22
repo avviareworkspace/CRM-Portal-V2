@@ -7,7 +7,7 @@ import { reverse } from "@/http/urls";
 import { logger } from "@/lib/logger";
 import { failurePayload, importLeads } from "@/modules/leads/import.service";
 import { LeadImportForm } from "@/modules/leads/transfer-import.forms";
-import { requireAdmin } from "@/server/actor";
+import { requirePermission } from "@/server/actor";
 import { flash } from "@/server/flash";
 import { formInput, formMarkup, type FormState } from "@/server/form";
 import { readSession, updateSession } from "@/server/session";
@@ -24,7 +24,7 @@ const METHODS = [
 
 async function save(_state: FormState, fd: FormData): Promise<FormState> {
   "use server";
-  await requireAdmin();
+  await requirePermission("upload_lead");
   const input = await formInput(fd);
   const form = await LeadImportForm.create(input);
   if (!(await form.isValid())) {
@@ -62,7 +62,7 @@ async function save(_state: FormState, fd: FormData): Promise<FormState> {
 }
 
 export default async function ImportLeadsPage() {
-  await requireAdmin();
+  await requirePermission("upload_lead");
   const form = await LeadImportForm.create();
   const session = await readSession();
   const hasFailures = Boolean(readImportFailures(session.data));
@@ -78,7 +78,7 @@ export default async function ImportLeadsPage() {
                 <li><strong>Required:</strong> name, phone</li>
                 <li>
                   <strong>Optional:</strong> email, alternate_phone, address, School Name, course_interested, graduation_status
-                  (YES/NO), graduation_course, graduation_year, graduation_college, industry, city, notes
+                  (YES/NO), graduation_course, graduation_year, graduation_college, industry, city, notes, source (overrides the selected Lead Source when provided)
                 </li>
                 <li>
                   <strong>Note:</strong> If graduation_status is &quot;NO&quot;, graduation_course and graduation_college will be set to

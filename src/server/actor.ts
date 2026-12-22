@@ -2,6 +2,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { prisma } from "../lib/prisma";
+import { getAdminExtraPermissions } from "../modules/users/admin-extra-permissions";
 import { adminCan, homeFor, sessionAuthHash, USER_TYPE_ADMIN, USER_TYPE_COUNSELLOR, type AdminPermission, type AuthUser } from "./auth";
 import { clientIpFrom } from "./request";
 import { readSession } from "./session";
@@ -15,6 +16,15 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     include: { admin_profile: true, counsellor: true },
   });
   if (!user?.is_active || data.authHash !== sessionAuthHash(user.password)) return null;
+  if (user.admin_profile) {
+    const extras = user.admin_profile.is_superadmin
+      ? { can_add_lead: true, can_upload_lead: true }
+      : await getAdminExtraPermissions(user.admin_profile.id);
+    return {
+      ...user,
+      admin_profile: { ...user.admin_profile, ...extras },
+    };
+  }
   return user;
 });
 

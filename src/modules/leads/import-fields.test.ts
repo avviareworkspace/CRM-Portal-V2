@@ -16,6 +16,7 @@ describe("lead import fields", () => {
       "graduation_college",
       "course_interested",
       "industry",
+      "source",
     ]);
   });
 

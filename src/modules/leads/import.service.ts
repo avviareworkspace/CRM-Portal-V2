@@ -27,6 +27,7 @@ export const IMPORT_TEMPLATE_HEADERS = [
   "graduation_college",
   "course_interested",
   "industry",
+  "source",
 ];
 
 export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
@@ -43,6 +44,7 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "MIT",
     "MBA",
     "Technology",
+    "Website",
   ],
   [
     "Jane Smith",
@@ -57,6 +59,7 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "Not Applicable",
     "Digital Marketing",
     "Marketing",
+    "Walk-in",
   ],
   [
     "Mike Johnson",
@@ -71,6 +74,7 @@ export const IMPORT_TEMPLATE_SAMPLE_ROWS = [
     "Harvard Business School",
     "CFA Certification",
     "Finance",
+    "",
   ],
 ];
 
@@ -224,6 +228,22 @@ export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
   const pending: Array<{ rowNum: number; row: SheetRow; data: LeadCreateData }> = [];
   const failures: ImportFailureRow[] = [];
   const phonesSeen = new Set<string>();
+  const existingSources = await prisma.leadSource.findMany({ select: { id: true, name: true } });
+  const sourceByName = new Map(existingSources.map((s) => [s.name.trim().toLowerCase(), s.id]));
+
+  async function resolveRowSourceId(rawName: string | null | undefined): Promise<number> {
+    const clean = (rawName ?? "").trim();
+    if (!clean) return opts.sourceId;
+    const key = clean.toLowerCase();
+    const cached = sourceByName.get(key);
+    if (cached) return cached;
+    const created = await prisma.leadSource.create({
+      data: { name: clean.slice(0, 100), description: "Created via lead import", is_active: true },
+      select: { id: true },
+    });
+    sourceByName.set(key, created.id);
+    return created.id;
+  }
 
   for (const [rowNum, row] of await readSpreadsheet(opts.buffer, opts.fileName)) {
     try {
@@ -234,6 +254,9 @@ export async function importLeads(opts: ImportOptions): Promise<ImportResult> {
       phonesSeen.add(phone);
       const existing = await findLeadByPhone(phone);
       if (existing) throw new Error(duplicatePhoneMessage(existing));
+      if (data.source_campaign) {
+        data.source_id = await resolveRowSourceId(data.source_campaign);
+      }
       pending.push({ rowNum, row, data });
     } catch (err) {
       failures.push(failureRow(rowNum, row, (err as Error).message));

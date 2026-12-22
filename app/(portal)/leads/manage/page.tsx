@@ -27,6 +27,8 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
   const search = await readSearch(searchParams);
   const filters = extractManageLeadFilters(search);
   const where = await manageLeadsWhere(search);
+  const canAddLead = adminCan(user.admin_profile, "add_lead");
+  const canUploadLead = adminCan(user.admin_profile, "upload_lead");
   const canDelete = adminCan(user.admin_profile, "delete");
 
   const [leads, totalInSystem, unassignedCount, statusRows, counsellors, sources, associates, statusChoices, allStatuses] = await Promise.all([
@@ -190,12 +192,16 @@ export default async function ManageLeadsPage({ searchParams }: { searchParams: 
             title="Leads Directory"
             tools={
               <div className="d-flex align-items-center flex-wrap" style={{ gap: "0.5rem" }}>
-                <Link href={reverse("add_lead")} className="btn btn-primary btn-sm font-weight-bold">
-                  <i className="fas fa-user-plus mr-1" /> Add Lead
-                </Link>
-                <Link href={reverse("import_leads")} className="btn btn-outline-secondary btn-sm font-weight-500">
-                  <i className="fas fa-file-arrow-up mr-1" /> Import CSV
-                </Link>
+                {canAddLead ? (
+                  <Link href={reverse("add_lead")} className="btn btn-primary btn-sm font-weight-bold">
+                    <i className="fas fa-user-plus mr-1" /> Add Lead
+                  </Link>
+                ) : null}
+                {canUploadLead ? (
+                  <Link href={reverse("import_leads")} className="btn btn-outline-secondary btn-sm font-weight-500">
+                    <i className="fas fa-file-arrow-up mr-1" /> Import CSV
+                  </Link>
+                ) : null}
                 <Link href={reverse("assign_leads_to_counsellors")} className="btn btn-outline-warning btn-sm font-weight-500">
                   <i className="fas fa-share-nodes mr-1" /> Assign Leads
                 </Link>

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { reverse } from "@/http/urls";
 import { workbookBuffer, XLSX_MIME } from "@/lib/spreadsheet";
 import { failureReportRows } from "@/modules/leads/import.service";
-import { requireAdmin } from "@/server/actor";
+import { requirePermission } from "@/server/actor";
 import { flash } from "@/server/flash";
 import { readSession } from "@/server/session";
 import { readImportFailures } from "../../../format";
@@ -17,7 +17,7 @@ function attachment(filename: string, body: Buffer, contentType: string) {
 }
 
 export async function GET() {
-  await requireAdmin();
+  await requirePermission("upload_lead");
   const session = await readSession();
   const payload = readImportFailures(session.data);
   if (!payload?.rows.length) {
